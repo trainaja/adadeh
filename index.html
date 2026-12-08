@@ -92,6 +92,10 @@
       outline: 2.5px dashed #ec4899;
       outline-offset: 6px;
     }
+    .canvas-item.selected.pan-media-active {
+      outline: 2.5px solid #0ea5e9;
+      cursor: move;
+    }
     body.viewer-mode .canvas-item {
       cursor: default;
       outline: none !important;
@@ -187,12 +191,25 @@
       box-shadow: 0 14px 30px rgba(0,0,0,0.18);
       border: 4px dotted rgba(0,0,0,0.18);
     }
+
+    /* Heart & Star Responsif menggunakan SVG objectBoundingBox */
+    .frame-heart {
+      filter: drop-shadow(0 14px 24px rgba(225, 29, 72, 0.28));
+    }
     .frame-heart .media-inner {
-      clip-path: path('M 130 235 C 130 235 15 160 15 82 C 15 40 48 12 85 12 C 108 12 123 25 130 38 C 137 25 152 12 175 12 C 212 12 245 40 245 82 C 245 160 130 235 130 235 Z');
+      aspect-ratio: 1 / 1;
+      clip-path: url(#clip-heart);
+      -webkit-clip-path: url(#clip-heart);
+    }
+    .frame-star {
+      filter: drop-shadow(0 14px 24px rgba(234, 179, 8, 0.3));
     }
     .frame-star .media-inner {
-      clip-path: polygon(50% 0%, 63% 32%, 98% 35%, 71% 57%, 79% 91%, 50% 72%, 21% 91%, 29% 57%, 2% 35%, 37% 32%);
+      aspect-ratio: 1 / 1;
+      clip-path: url(#clip-star);
+      -webkit-clip-path: url(#clip-star);
     }
+
     .frame-digicam {
       background: #1e293b;
       padding: 10px;
@@ -214,14 +231,25 @@
 </head>
 <body class="theme-scrapbook">
 
-  <!-- Tombol Munculkan Menu Kembali (Saat Topbar Disembunyikan di HP) -->
+  <!-- SVG ClipPaths Responsif (Skala Otomatis 0..1 untuk Semua Ukuran Foto) -->
+  <svg width="0" height="0" style="position:absolute; pointer-events:none;" aria-hidden="true">
+    <defs>
+      <clipPath id="clip-heart" clipPathUnits="objectBoundingBox">
+        <path d="M 0.5,0.92 C 0.5,0.92 0.04,0.62 0.04,0.32 C 0.04,0.14 0.18,0.04 0.33,0.04 C 0.42,0.04 0.48,0.10 0.5,0.16 C 0.52,0.10 0.58,0.04 0.67,0.04 C 0.82,0.04 0.96,0.14 0.96,0.32 C 0.96,0.62 0.5,0.92 0.5,0.92 Z" />
+      </clipPath>
+      <clipPath id="clip-star" clipPathUnits="objectBoundingBox">
+        <polygon points="0.5,0.02 0.63,0.34 0.98,0.37 0.71,0.59 0.79,0.94 0.5,0.75 0.21,0.94 0.29,0.59 0.02,0.37 0.37,0.34" />
+      </clipPath>
+    </defs>
+  </svg>
+
+  <!-- Tombol Munculkan Menu Kembali -->
   <button id="show-ui-btn" onclick="toggleHideEditorUI(false)" class="hidden fixed top-2.5 right-2.5 z-50 px-3 py-1.5 rounded-full bg-zinc-900/85 text-white text-xs font-semibold shadow-lg backdrop-blur-md">
     👁️ Tampilkan Menu
   </button>
 
   <!-- Top Bar Ringkas & Scrollable di HP -->
   <header id="editor-topbar" class="fixed top-2 left-2 right-2 z-50 bg-white/90 backdrop-blur-md text-zinc-800 px-2.5 py-2 rounded-2xl shadow-lg border border-black/10 transition-opacity duration-150 space-y-1.5">
-    <!-- Baris 1: Tema, 3D Cursor, Sembunyikan Menu -->
     <div class="flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar">
       <div class="flex items-center bg-zinc-100 p-0.5 rounded-xl text-[11px] font-medium shrink-0">
         <button onclick="setTheme('scrapbook')" data-theme-btn="scrapbook" class="px-2 py-1 rounded-lg transition bg-white shadow-sm">Scrapbook</button>
@@ -239,7 +267,6 @@
       </div>
     </div>
 
-    <!-- Baris 2: Aksi Utama (Horizontal Scroll di Layar Kecil) -->
     <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px]">
       <label class="cursor-pointer px-2.5 py-1.5 rounded-xl font-bold bg-pink-600 text-white shrink-0 shadow-xs">
         + Foto/Vid
@@ -271,16 +298,15 @@
     </div>
   </main>
 
-  <!-- Kontrol Zoom In / Zoom Out / Reset (Muncul di Editor & Viewer) -->
+  <!-- Kontrol Zoom In / Zoom Out / Reset -->
   <div id="zoom-controls" class="fixed top-24 md:top-auto md:bottom-3 left-2.5 z-40 flex items-center gap-1 bg-white/85 backdrop-blur-md text-zinc-800 px-2 py-1 rounded-full shadow-md border border-black/10 text-xs transition-opacity duration-150">
     <button onclick="stepZoom(-0.2)" class="w-7 h-7 rounded-full hover:bg-zinc-200/80 active:bg-zinc-300 font-bold text-base flex items-center justify-center">−</button>
     <button onclick="resetCamera()" id="zoom-label" class="px-1.5 font-semibold text-[11px] min-w-[44px] text-center">100%</button>
     <button onclick="stepZoom(0.2)" class="w-7 h-7 rounded-full hover:bg-zinc-200/80 active:bg-zinc-300 font-bold text-base flex items-center justify-center">+</button>
   </div>
 
-  <!-- Panel Pengaturan Item: Bottom Sheet Lipat di HP / Side Panel di Laptop -->
-  <aside id="inspector-panel" class="hidden fixed z-50 bg-white/95 backdrop-blur-md text-zinc-800 shadow-2xl border border-black/10 transition-all duration-200 bottom-0 left-0 right-0 rounded-t-3xl max-h-[42vh] md:top-24 md:right-3 md:bottom-auto md:left-auto md:w-72 md:rounded-2xl md:max-h-[calc(100vh-7rem)] flex-col text-xs">
-    <!-- Header Panel (Bisa Dilipat di HP) -->
+  <!-- Panel Pengaturan Item -->
+  <aside id="inspector-panel" class="hidden fixed z-50 bg-white/95 backdrop-blur-md text-zinc-800 shadow-2xl border border-black/10 transition-all duration-200 bottom-0 left-0 right-0 rounded-t-3xl max-h-[45vh] md:top-24 md:right-3 md:bottom-auto md:left-auto md:w-72 md:rounded-2xl md:max-h-[calc(100vh-7rem)] flex-col text-xs">
     <div class="flex items-center justify-between px-4 py-2.5 border-b shrink-0">
       <div class="flex items-center gap-2">
         <span class="font-bold text-xs" id="inspector-title">Atur Elemen</span>
@@ -297,7 +323,6 @@
       </div>
     </div>
 
-    <!-- Isi Pengaturan yang Bisa Di-scroll -->
     <div id="inspector-body" class="p-3.5 overflow-y-auto space-y-3">
       <!-- Kontrol Ikuti 3D Cursor vs Diam -->
       <div class="bg-indigo-50/80 p-2 rounded-xl space-y-1.5">
@@ -312,28 +337,74 @@
         </div>
       </div>
 
-      <!-- Khusus Foto: Hapus Background & Bingkai -->
+      <!-- Khusus Foto & Video: Crop, Bingkai & Arahkan Isi Foto -->
       <div id="photo-controls" class="space-y-2.5 hidden">
-        <button id="btn-remove-bg" onclick="removeSelectedBackground()" class="w-full py-2 px-3 rounded-xl font-bold bg-gradient-to-r from-pink-500 to-violet-600 text-white shadow">
-          ✂️ Hapus Background (Auto Cutout)
-        </button>
+        <!-- Tombol Crop Foto & Hapus Background -->
+        <div class="grid grid-cols-2 gap-1.5" id="image-only-actions">
+          <button onclick="openCropModal()" class="py-2 px-2.5 rounded-xl font-bold bg-zinc-900 text-white shadow-xs flex items-center justify-center gap-1">
+            ✂️ Crop Foto
+          </button>
+          <button id="btn-remove-bg" onclick="removeSelectedBackground()" class="py-2 px-2.5 rounded-xl font-bold bg-gradient-to-r from-pink-500 to-violet-600 text-white shadow-xs flex items-center justify-center gap-1">
+            🪄 Hapus BG
+          </button>
+        </div>
 
-        <div>
-          <label class="font-semibold block mb-1">Bentuk Bingkai</label>
-          <select id="frame-select" onchange="updateSelected('frame', this.value)" class="w-full p-2 rounded-xl border bg-white font-medium">
-            <option value="frameless">✨ Tanpa Bingkai (Cutout / PNG)</option>
-            <option value="polaroid">Polaroid Klasik</option>
-            <option value="dark-polaroid">Dark Film Polaroid</option>
-            <option value="rounded">Rounded Clean</option>
-            <option value="glass">Glassmorphism</option>
-            <option value="arch">Arch / Kubah Estetik</option>
-            <option value="torn-paper">Sobekan Kertas</option>
-            <option value="film-strip">Film 35mm</option>
-            <option value="stamp">Prangko Vintage</option>
-            <option value="digicam">DigiCam Viewfinder</option>
-            <option value="heart">Love Heart</option>
-            <option value="star">Star Y2K</option>
-          </select>
+        <!-- Bentuk Bingkai & Rasio Potongan -->
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="font-semibold block mb-1 text-[11px]">Bentuk Bingkai</label>
+            <select id="frame-select" onchange="updateSelected('frame', this.value)" class="w-full p-2 rounded-xl border bg-white font-medium">
+              <option value="frameless">✨ Tanpa Bingkai</option>
+              <option value="polaroid">Polaroid Klasik</option>
+              <option value="dark-polaroid">Dark Polaroid</option>
+              <option value="rounded">Rounded Clean</option>
+              <option value="glass">Glassmorphism</option>
+              <option value="arch">Arch / Kubah</option>
+              <option value="torn-paper">Sobekan Kertas</option>
+              <option value="film-strip">Film 35mm</option>
+              <option value="stamp">Prangko Vintage</option>
+              <option value="digicam">DigiCam</option>
+              <option value="heart">❤️ Love Heart</option>
+              <option value="star">⭐ Star Y2K</option>
+            </select>
+          </div>
+          <div id="ratio-box">
+            <label class="font-semibold block mb-1 text-[11px]">Rasio Bingkai</label>
+            <select id="ratio-select" onchange="updateSelected('aspectRatio', this.value)" class="w-full p-2 rounded-xl border bg-white font-medium">
+              <option value="auto">Asli Foto</option>
+              <option value="1/1">1:1 Kotak</option>
+              <option value="4/5">4:5 Portrait</option>
+              <option value="3/4">3:4 Klasik</option>
+              <option value="16/9">16:9 Wide</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Arahkan Isi Foto di Dalam Bingkai (Supaya pas di muka) -->
+        <div class="bg-sky-50 border border-sky-200/80 p-2.5 rounded-xl space-y-2">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-bold text-sky-950 text-[11px]">🎯 Arahin Isi Foto (Ke Muka)</span>
+            <button onclick="resetMediaFraming()" class="text-[10px] underline text-sky-700 font-semibold">Reset</button>
+          </div>
+
+          <button id="btn-pan-media-mode" onclick="togglePanMediaMode()" class="w-full py-1.5 px-2.5 rounded-lg font-semibold border transition text-[11px]">
+            👆 Mode Geser Isi Foto: Mati
+          </button>
+
+          <div>
+            <div class="flex justify-between text-[11px]"><span>Zoom Isi Foto</span><span id="val-mzoom">1.0x</span></div>
+            <input type="range" id="rng-mzoom" min="1" max="3" step="0.05" value="1" oninput="updateSelected('mediaZoom', Number(this.value))" class="w-full accent-sky-600">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <div class="flex justify-between text-[10px]"><span>Geser Kiri/Kanan</span><span id="val-mx">0%</span></div>
+              <input type="range" id="rng-mx" min="-50" max="50" value="0" oninput="updateSelected('mediaX', Number(this.value))" class="w-full accent-sky-600">
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px]"><span>Geser Atas/Bawah</span><span id="val-my">0%</span></div>
+              <input type="range" id="rng-my" min="-50" max="50" value="0" oninput="updateSelected('mediaY', Number(this.value))" class="w-full accent-sky-600">
+            </div>
+          </div>
         </div>
 
         <!-- Opsi Sticker Outline untuk Tanpa Bingkai -->
@@ -356,7 +427,7 @@
       <!-- Slider Transformasi & 3D -->
       <div class="space-y-2 border-t pt-2">
         <div>
-          <div class="flex justify-between"><span>Ukuran</span><span id="val-width">200px</span></div>
+          <div class="flex justify-between"><span>Ukuran Bingkai</span><span id="val-width">200px</span></div>
           <input type="range" id="rng-width" min="60" max="520" value="200" oninput="updateSelected('width', Number(this.value))" class="w-full accent-zinc-800">
         </div>
         <div>
@@ -387,6 +458,53 @@
     </div>
   </aside>
 
+  <!-- Modal Crop Foto Interaktif (Sentuh & Geser Kotak Potong) -->
+  <div id="crop-modal" class="hidden fixed inset-0 z-50 bg-zinc-950/95 text-white flex-col justify-between p-4">
+    <div class="flex items-center justify-between">
+      <span class="font-bold text-sm">✂️ Potong (Crop) Foto</span>
+      <button onclick="closeCropModal()" class="px-3 py-1 rounded-xl bg-white/10 text-xs font-semibold">Batal</button>
+    </div>
+
+    <!-- Pilihan Rasio Crop -->
+    <div class="flex items-center justify-center gap-1.5 my-2 overflow-x-auto no-scrollbar text-xs">
+      <button onclick="setCropPreset('free')" data-crop-ratio="free" class="px-3 py-1.5 rounded-xl bg-pink-600 font-semibold">Bebas</button>
+      <button onclick="setCropPreset('1:1')" data-crop-ratio="1:1" class="px-3 py-1.5 rounded-xl bg-white/10 font-semibold">1:1</button>
+      <button onclick="setCropPreset('4:5')" data-crop-ratio="4:5" class="px-3 py-1.5 rounded-xl bg-white/10 font-semibold">4:5</button>
+      <button onclick="setCropPreset('3:4')" data-crop-ratio="3:4" class="px-3 py-1.5 rounded-xl bg-white/10 font-semibold">3:4</button>
+      <button onclick="setCropPreset('16:9')" data-crop-ratio="16:9" class="px-3 py-1.5 rounded-xl bg-white/10 font-semibold">16:9</button>
+    </div>
+
+    <!-- Area Gambar & Kotak Seleksi Crop -->
+    <div class="flex-1 flex items-center justify-center overflow-hidden relative my-1">
+      <div id="crop-stage" class="relative inline-block max-w-full max-h-full touch-none">
+        <img id="crop-target-img" class="max-w-[88vw] max-h-[62vh] block select-none pointer-events-none rounded-lg" />
+        <div id="crop-box" class="absolute border-2 border-white shadow-[0_0_0_9999px_rgba(0,0,0,0.62)] cursor-move touch-none">
+          <!-- Garis bantu grid 3x3 -->
+          <div class="absolute inset-0 grid grid-cols-3 grid-rows-3 pointer-events-none">
+            <div class="border-r border-b border-white/30"></div>
+            <div class="border-r border-b border-white/30"></div>
+            <div class="border-b border-white/30"></div>
+            <div class="border-r border-b border-white/30"></div>
+            <div class="border-r border-b border-white/30"></div>
+            <div class="border-b border-white/30"></div>
+            <div class="border-r border-white/30"></div>
+            <div class="border-r border-white/30"></div>
+            <div></div>
+          </div>
+          <!-- 4 Titik Sudut Tarik Ukuran -->
+          <div data-handle="nw" class="crop-handle -top-2.5 -left-2.5 w-6 h-6 bg-pink-500 border-2 border-white rounded-full absolute cursor-nwse-resize"></div>
+          <div data-handle="ne" class="crop-handle -top-2.5 -right-2.5 w-6 h-6 bg-pink-500 border-2 border-white rounded-full absolute cursor-nesw-resize"></div>
+          <div data-handle="sw" class="crop-handle -bottom-2.5 -left-2.5 w-6 h-6 bg-pink-500 border-2 border-white rounded-full absolute cursor-nesw-resize"></div>
+          <div data-handle="se" class="crop-handle -bottom-2.5 -right-2.5 w-6 h-6 bg-pink-500 border-2 border-white rounded-full absolute cursor-nwse-resize"></div>
+        </div>
+      </div>
+    </div>
+
+    <button onclick="applyCropImage()" class="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm shadow-lg">
+      ✅ Terapkan Potongan Foto
+    </button>
+  </div>
+
   <!-- Modal Pilihan Aksesoris -->
   <div id="accessory-modal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs items-center justify-center p-4">
     <div class="bg-white text-zinc-800 rounded-2xl p-5 max-w-sm w-full shadow-2xl space-y-4">
@@ -407,7 +525,7 @@
     // ==========================================
     // KONFIGURASI & STATE AWAL
     // ==========================================
-    const STORAGE_KEY = 'bubub_memory_canvas_v2';
+    const STORAGE_KEY = 'bubub_memory_canvas_v3';
     const EMBEDDED_PROJECT = window.__EMBEDDED_PROJECT__ || null;
 
     const ACCESSORIES = [
@@ -431,6 +549,7 @@
 
     let camera = { scale: 1, panX: 0, panY: 0 };
     let selectedId = null;
+    let panMediaMode = false;
     let inspectorCollapsed = false;
     let mouseNorm = { x: 0, y: 0 };
 
@@ -450,9 +569,9 @@
             {
               id: 'welcome-note',
               type: 'note',
-              text: 'Hai bubub ✨\nTap "+ Foto/Vid" di atas buat mulai nyusun kenangan kita. Cubit layar untuk zoom in/out!',
+              text: 'Hai bubub ✨\nTap "+ Foto/Vid" buat upload, lalu pakai tombol "Crop Foto" atau "Arahin Isi Foto" biar wajahnya pas di tengah bingkai!',
               x: Math.max(24, (window.innerWidth - initW) / 2),
-              y: Math.max(130, window.innerHeight * 0.28),
+              y: Math.max(130, window.innerHeight * 0.26),
               width: initW,
               rotate: -2,
               zIndex: 1,
@@ -471,6 +590,7 @@
       renderAccessoryGrid();
       renderAllItems();
       setupStageGestures();
+      setupCropHandlers();
       startAnimationLoop();
     }
 
@@ -522,7 +642,6 @@
       stage.addEventListener('pointerdown', (e) => {
         pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-        // Jika 2 jari menyentuh layar: aktifkan Pinch-to-Zoom & Pan
         if (pointers.size === 2) {
           isPanningBg = false;
           document.body.classList.remove('is-dragging');
@@ -532,7 +651,6 @@
           return;
         }
 
-        // Jika 1 jari menyentuh area kosong: geser kanvas (Pan) & tutup seleksi
         if (e.target.id === 'stage-container' || e.target.id === 'canvas-camera' || e.target.id === 'canvas-world') {
           deselectAll();
           isPanningBg = true;
@@ -542,7 +660,6 @@
       });
 
       stage.addEventListener('pointermove', (e) => {
-        // Update koordinat parallax 3D
         mouseNorm.x = (e.clientX / window.innerWidth) * 2 - 1;
         mouseNorm.y = (e.clientY / window.innerHeight) * 2 - 1;
 
@@ -583,7 +700,6 @@
       stage.addEventListener('pointerup', endPointer);
       stage.addEventListener('pointercancel', endPointer);
 
-      // Mouse wheel zoom untuk desktop/laptop
       stage.addEventListener('wheel', (e) => {
         e.preventDefault();
         const factor = e.deltaY < 0 ? 1.1 : 0.9;
@@ -591,7 +707,6 @@
       }, { passive: false });
     }
 
-    // Gyroscope HP halus untuk efek 3D di Mode Bubub
     window.addEventListener('deviceorientation', (e) => {
       if (e.gamma !== null && e.beta !== null) {
         mouseNorm.x = Math.max(-1, Math.min(1, e.gamma / 30));
@@ -654,6 +769,23 @@
       }
     }
 
+    function togglePanMediaMode() {
+      panMediaMode = !panMediaMode;
+      renderAllItems();
+      syncInspector();
+    }
+
+    function resetMediaFraming() {
+      const item = state.items.find(i => i.id === selectedId);
+      if (!item) return;
+      item.mediaZoom = 1;
+      item.mediaX = 0;
+      item.mediaY = 0;
+      renderAllItems();
+      syncInspector();
+      saveState();
+    }
+
     function enterBububMode() {
       deselectAll();
       state.viewerMode = true;
@@ -706,7 +838,6 @@
     // UPLOAD FOTO / VIDEO, CATATAN & AKSESORIS
     // ==========================================
     function getSpawnPosition(itemWidth) {
-      // Muncul tepat di tengah layar HP/laptop yang sedang dilihat (memperhitungkan zoom & pan)
       const centerX = (window.innerWidth / 2 - camera.panX) / camera.scale - itemWidth / 2;
       const centerY = (window.innerHeight * 0.42 - camera.panY) / camera.scale - itemWidth / 2;
       return {
@@ -734,6 +865,10 @@
           src: dataUrl,
           caption: 'our moment ♥',
           frame: isPng ? 'frameless' : 'polaroid',
+          aspectRatio: 'auto',
+          mediaZoom: 1,
+          mediaX: 0,
+          mediaY: 0,
           stickerOutline: isPng,
           outlineSize: 4,
           shadowSize: 18,
@@ -830,6 +965,175 @@
     }
 
     // ==========================================
+    // MODAL CROP FOTO INTERAKTIF
+    // ==========================================
+    let cropRect = { x: 20, y: 20, w: 160, h: 160 };
+    let cropPresetRatio = null;
+
+    function openCropModal() {
+      const item = state.items.find(i => i.id === selectedId);
+      if (!item || item.type !== 'image') return;
+
+      const modal = document.getElementById('crop-modal');
+      const img = document.getElementById('crop-target-img');
+      img.onload = () => {
+        const iw = img.clientWidth;
+        const ih = img.clientHeight;
+        const size = Math.round(Math.min(iw, ih) * 0.8);
+        cropRect = {
+          x: Math.round((iw - size) / 2),
+          y: Math.round((ih - size) / 2),
+          w: size,
+          h: size
+        };
+        cropPresetRatio = null;
+        updateCropRatioButtons('free');
+        renderCropBox();
+      };
+      img.src = item.src;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeCropModal() {
+      const modal = document.getElementById('crop-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function updateCropRatioButtons(activeKey) {
+      document.querySelectorAll('[data-crop-ratio]').forEach(btn => {
+        const isAct = btn.getAttribute('data-crop-ratio') === activeKey;
+        btn.className = isAct
+          ? 'px-3 py-1.5 rounded-xl bg-pink-600 font-semibold'
+          : 'px-3 py-1.5 rounded-xl bg-white/10 font-semibold';
+      });
+    }
+
+    function setCropPreset(key) {
+      updateCropRatioButtons(key);
+      const img = document.getElementById('crop-target-img');
+      const iw = img.clientWidth;
+      const ih = img.clientHeight;
+
+      const map = { 'free': null, '1:1': 1, '4:5': 4 / 5, '3:4': 3 / 4, '16:9': 16 / 9 };
+      cropPresetRatio = map[key];
+
+      if (cropPresetRatio) {
+        let w = iw * 0.8;
+        let h = w / cropPresetRatio;
+        if (h > ih * 0.85) {
+          h = ih * 0.85;
+          w = h * cropPresetRatio;
+        }
+        cropRect = {
+          x: Math.round((iw - w) / 2),
+          y: Math.round((ih - h) / 2),
+          w: Math.round(w),
+          h: Math.round(h)
+        };
+        renderCropBox();
+      }
+    }
+
+    function renderCropBox() {
+      const box = document.getElementById('crop-box');
+      box.style.left = cropRect.x + 'px';
+      box.style.top = cropRect.y + 'px';
+      box.style.width = cropRect.w + 'px';
+      box.style.height = cropRect.h + 'px';
+    }
+
+    function setupCropHandlers() {
+      const box = document.getElementById('crop-box');
+      let mode = null; // 'move' or handle name ('nw','ne','sw','se')
+      let startX = 0, startY = 0;
+      let origRect = null;
+
+      box.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        mode = e.target.dataset.handle || 'move';
+        startX = e.clientX;
+        startY = e.clientY;
+        origRect = { ...cropRect };
+        box.setPointerCapture(e.pointerId);
+      });
+
+      box.addEventListener('pointermove', (e) => {
+        if (!mode || !origRect) return;
+        const img = document.getElementById('crop-target-img');
+        const maxW = img.clientWidth;
+        const maxH = img.clientHeight;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        const minSize = 44;
+
+        if (mode === 'move') {
+          cropRect.x = Math.max(0, Math.min(maxW - origRect.w, origRect.x + dx));
+          cropRect.y = Math.max(0, Math.min(maxH - origRect.h, origRect.y + dy));
+        } else {
+          let { x, y, w, h } = origRect;
+          if (mode.includes('e')) w = Math.max(minSize, Math.min(maxW - x, origRect.w + dx));
+          if (mode.includes('s')) h = Math.max(minSize, Math.min(maxH - y, origRect.h + dy));
+          if (mode.includes('w')) {
+            const newX = Math.max(0, Math.min(origRect.x + origRect.w - minSize, origRect.x + dx));
+            w = origRect.w + (origRect.x - newX);
+            x = newX;
+          }
+          if (mode.includes('n')) {
+            const newY = Math.max(0, Math.min(origRect.y + origRect.h - minSize, origRect.y + dy));
+            h = origRect.h + (origRect.y - newY);
+            y = newY;
+          }
+
+          if (cropPresetRatio) {
+            h = w / cropPresetRatio;
+            if (y + h > maxH) {
+              h = maxH - y;
+              w = h * cropPresetRatio;
+            }
+          }
+          cropRect = { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+        }
+        renderCropBox();
+      });
+
+      const endCropDrag = () => { mode = null; origRect = null; };
+      box.addEventListener('pointerup', endCropDrag);
+      box.addEventListener('pointercancel', endCropDrag);
+    }
+
+    function applyCropImage() {
+      const item = state.items.find(i => i.id === selectedId);
+      const dispImg = document.getElementById('crop-target-img');
+      if (!item || !dispImg.clientWidth) return;
+
+      const scaleX = dispImg.naturalWidth / dispImg.clientWidth;
+      const scaleY = dispImg.naturalHeight / dispImg.clientHeight;
+
+      const sx = Math.round(cropRect.x * scaleX);
+      const sy = Math.round(cropRect.y * scaleY);
+      const sw = Math.max(10, Math.round(cropRect.w * scaleX));
+      const sh = Math.max(10, Math.round(cropRect.h * scaleY));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = sw;
+      canvas.height = sh;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(dispImg, sx, sy, sw, sh, 0, 0, sw, sh);
+
+      item.src = canvas.toDataURL('image/png');
+      item.mediaZoom = 1;
+      item.mediaX = 0;
+      item.mediaY = 0;
+
+      closeCropModal();
+      renderAllItems();
+      syncInspector();
+      saveState();
+    }
+
+    // ==========================================
     // AUTO HAPUS BACKGROUND (CLIENT-SIDE CUTOUT)
     // ==========================================
     function removeSelectedBackground() {
@@ -837,7 +1141,7 @@
       if (!item || item.type !== 'image') return;
 
       const btn = document.getElementById('btn-remove-bg');
-      btn.textContent = '⏳ Memproses potongan...';
+      btn.textContent = '⏳ Memotong...';
       btn.disabled = true;
 
       const img = new Image();
@@ -914,10 +1218,11 @@
         ctx.putImageData(imgData, 0, 0);
         item.src = canvas.toDataURL('image/png');
         item.frame = 'frameless';
+        item.aspectRatio = 'auto';
         item.stickerOutline = true;
         item.zDepth = Math.max(item.zDepth, 45);
 
-        btn.textContent = '✂️ Hapus Background (Auto Cutout)';
+        btn.textContent = '🪄 Hapus BG';
         btn.disabled = false;
         renderAllItems();
         syncInspector();
@@ -927,15 +1232,16 @@
     }
 
     // ==========================================
-    // RENDER KANVAS & DRAG MULUS DI HP (1:1 ZOOM)
+    // RENDER KANVAS & DRAG (KANVAS / ISI FOTO)
     // ==========================================
     function renderAllItems() {
       const world = document.getElementById('canvas-world');
       world.innerHTML = '';
 
       state.items.forEach(item => {
+        const isSel = item.id === selectedId && !state.viewerMode;
         const el = document.createElement('div');
-        el.className = 'canvas-item' + (item.id === selectedId && !state.viewerMode ? ' selected' : '');
+        el.className = 'canvas-item' + (isSel ? ' selected' : '') + (isSel && panMediaMode ? ' pan-media-active' : '');
         el.dataset.id = item.id;
         el.style.left = item.x + 'px';
         el.style.top = item.y + 'px';
@@ -945,6 +1251,8 @@
         if (item.type === 'image' || item.type === 'video') {
           const frameClass = 'frame-' + (item.frame || 'polaroid');
           const isFrameless = item.frame === 'frameless';
+          const isSquareShape = item.frame === 'heart' || item.frame === 'star';
+          const effectiveRatio = isSquareShape ? '1/1' : (item.aspectRatio || 'auto');
 
           let filterStyle = '';
           if (isFrameless) {
@@ -963,9 +1271,19 @@
             filterStyle = `filter: ${parts.join(' ')};`;
           }
 
+          const mZoom = item.mediaZoom ?? 1;
+          const mX = item.mediaX ?? 0;
+          const mY = item.mediaY ?? 0;
+          const mediaTransform = `transform: translate(${mX}%, ${mY}%) scale(${mZoom}); transform-origin: center center;`;
+          const mediaFitClass = effectiveRatio !== 'auto'
+            ? 'w-full h-full object-cover block pointer-events-none'
+            : 'w-full h-auto block pointer-events-none';
+
+          const innerStyle = effectiveRatio !== 'auto' ? `style="aspect-ratio: ${effectiveRatio};"` : '';
+
           const mediaHtml = item.type === 'video'
-            ? `<video src="${item.src}" autoplay loop muted playsinline class="w-full h-auto block pointer-events-none"></video>`
-            : `<img src="${item.src}" class="w-full h-auto block pointer-events-none" style="${filterStyle}" />`;
+            ? `<video src="${item.src}" autoplay loop muted playsinline class="${mediaFitClass}" style="${mediaTransform}"></video>`
+            : `<img src="${item.src}" class="${mediaFitClass}" style="${filterStyle} ${mediaTransform}" />`;
 
           const captionHtml = (item.frame === 'polaroid' || item.frame === 'dark-polaroid')
             ? `<div class="font-handwriting text-xl text-center mt-1.5 pointer-events-none">${item.caption || ''}</div>`
@@ -977,7 +1295,7 @@
 
           el.innerHTML = `
             <div class="${frameClass} relative">
-              <div class="media-inner relative overflow-hidden">
+              <div class="media-inner relative overflow-hidden" ${innerStyle}>
                 ${mediaHtml}
                 <div class="glare-overlay"></div>
               </div>
@@ -1009,18 +1327,19 @@
       let activeDragId = null;
       let startX = 0, startY = 0;
       let origX = 0, origY = 0;
+      let origMX = 0, origMY = 0;
       let hasMoved = false;
 
       el.addEventListener('pointerdown', (e) => {
         if (state.viewerMode) return;
         if (!e.isPrimary) {
-          // Jika jari kedua menyentuh layar saat geser, batalkan drag agar pinch-zoom berjalan mulus
           activeDragId = null;
           document.body.classList.remove('is-dragging');
           return;
         }
 
         e.stopPropagation();
+        const wasAlreadySelected = selectedId === item.id;
         selectItem(item.id);
 
         activeDragId = e.pointerId;
@@ -1028,7 +1347,10 @@
         startY = e.clientY;
         origX = item.x;
         origY = item.y;
+        origMX = item.mediaX ?? 0;
+        origMY = item.mediaY ?? 0;
         hasMoved = false;
+        el.dataset.panningInside = (wasAlreadySelected && panMediaMode && (item.type === 'image' || item.type === 'video')) ? '1' : '0';
 
         el.setPointerCapture(e.pointerId);
       });
@@ -1045,11 +1367,22 @@
         }
 
         if (hasMoved) {
-          // Bagi dengan camera.scale supaya posisi elemen mengikuti jari secara presisi 1:1 saat di-zoom
-          item.x = origX + dx / camera.scale;
-          item.y = origY + dy / camera.scale;
-          el.style.left = item.x + 'px';
-          el.style.top = item.y + 'px';
+          if (el.dataset.panningInside === '1') {
+            // Menggeser posisi foto di dalam bingkai (ke muka)
+            const sensitivity = 100 / Math.max(80, item.width * camera.scale);
+            item.mediaX = Math.max(-50, Math.min(50, Math.round(origMX + dx * sensitivity)));
+            item.mediaY = Math.max(-50, Math.min(50, Math.round(origMY + dy * sensitivity)));
+            const mediaEl = el.querySelector('img, video');
+            if (mediaEl) {
+              mediaEl.style.transform = `translate(${item.mediaX}%, ${item.mediaY}%) scale(${item.mediaZoom ?? 1})`;
+            }
+          } else {
+            // Menggeser posisi bingkai di kanvas
+            item.x = origX + dx / camera.scale;
+            item.y = origY + dy / camera.scale;
+            el.style.left = item.x + 'px';
+            el.style.top = item.y + 'px';
+          }
         }
       });
 
@@ -1057,7 +1390,10 @@
         if (e.pointerId !== activeDragId) return;
         activeDragId = null;
         document.body.classList.remove('is-dragging');
-        if (hasMoved) saveState();
+        if (hasMoved) {
+          syncInspector();
+          saveState();
+        }
       };
 
       el.addEventListener('pointerup', finishDrag);
@@ -1066,16 +1402,22 @@
 
     function selectItem(id) {
       if (state.viewerMode) return;
+      if (selectedId !== id) panMediaMode = false;
       selectedId = id;
       document.querySelectorAll('.canvas-item').forEach(el => {
-        el.classList.toggle('selected', el.dataset.id === id);
+        const isSel = el.dataset.id === id;
+        el.classList.toggle('selected', isSel);
+        el.classList.toggle('pan-media-active', isSel && panMediaMode);
       });
       syncInspector();
     }
 
     function deselectAll() {
       selectedId = null;
-      document.querySelectorAll('.canvas-item').forEach(el => el.classList.remove('selected'));
+      panMediaMode = false;
+      document.querySelectorAll('.canvas-item').forEach(el => {
+        el.classList.remove('selected', 'pan-media-active');
+      });
       document.getElementById('inspector-panel').classList.add('hidden');
       document.getElementById('inspector-panel').classList.remove('flex');
     }
@@ -1109,8 +1451,30 @@
       const photoControls = document.getElementById('photo-controls');
       if (item.type === 'image' || item.type === 'video') {
         photoControls.classList.remove('hidden');
-        document.getElementById('btn-remove-bg').classList.toggle('hidden', item.type !== 'image');
+        document.getElementById('image-only-actions').classList.toggle('hidden', item.type !== 'image');
         document.getElementById('frame-select').value = item.frame || 'polaroid';
+
+        const isFixedSquare = item.frame === 'heart' || item.frame === 'star';
+        document.getElementById('ratio-box').classList.toggle('opacity-40', isFixedSquare);
+        document.getElementById('ratio-select').disabled = isFixedSquare;
+        document.getElementById('ratio-select').value = isFixedSquare ? '1/1' : (item.aspectRatio || 'auto');
+
+        const panBtn = document.getElementById('btn-pan-media-mode');
+        if (panMediaMode) {
+          panBtn.className = 'w-full py-1.5 px-2.5 rounded-lg font-bold border bg-sky-600 text-white border-sky-600 transition text-[11px]';
+          panBtn.textContent = '👆 Geser Isi Foto: AKTIF (Seret Foto)';
+        } else {
+          panBtn.className = 'w-full py-1.5 px-2.5 rounded-lg font-semibold border bg-white text-sky-900 border-sky-300 transition text-[11px]';
+          panBtn.textContent = '👆 Mode Geser Isi Foto: Mati';
+        }
+
+        document.getElementById('rng-mzoom').value = item.mediaZoom ?? 1;
+        document.getElementById('val-mzoom').textContent = (item.mediaZoom ?? 1).toFixed(2) + 'x';
+        document.getElementById('rng-mx').value = item.mediaX ?? 0;
+        document.getElementById('val-mx').textContent = (item.mediaX ?? 0) + '%';
+        document.getElementById('rng-my').value = item.mediaY ?? 0;
+        document.getElementById('val-my').textContent = (item.mediaY ?? 0) + '%';
+
         document.getElementById('cutout-controls').classList.toggle('hidden', item.frame !== 'frameless');
         document.getElementById('chk-outline').checked = !!item.stickerOutline;
         document.getElementById('rng-outline').value = item.outlineSize ?? 4;
@@ -1225,6 +1589,8 @@
     // ==========================================
     function exportForGitHub() {
       deselectAll();
+      closeCropModal();
+      closeAccessoryModal();
       document.body.classList.remove('is-dragging');
 
       const exportPayload = JSON.stringify({
