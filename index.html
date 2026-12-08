@@ -2,17 +2,23 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Our Little Universe ✨</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Playfair+Display:ital,wght@0,600;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=VT323&display=swap" rel="stylesheet">
   <style>
-    * { box-sizing: border-box; user-select: none; }
-    body {
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
       margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
       overflow: hidden;
+      overscroll-behavior: none;
+      touch-action: none;
+      user-select: none;
       font-family: 'Plus Jakarta Sans', sans-serif;
       transition: background 0.5s ease, color 0.5s ease;
     }
@@ -50,14 +56,22 @@
     .font-serif-aesthetic { font-family: 'Playfair Display', serif; }
     .font-pixel { font-family: 'VT323', monospace; }
 
-    /* 3D Stage */
+    /* 3D Stage & Camera (Zoom + Pan) */
     #stage-container {
       perspective: 1400px;
-      transform-style: preserve-3d;
       width: 100vw;
       height: 100vh;
       position: relative;
       overflow: hidden;
+      touch-action: none;
+    }
+    #canvas-camera {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-origin: 0 0;
+      transform-style: preserve-3d;
+      will-change: transform;
     }
     #canvas-world {
       width: 100%;
@@ -72,16 +86,23 @@
       cursor: grab;
       touch-action: none;
       will-change: transform;
-      transition: box-shadow 0.2s ease;
     }
     .canvas-item:active { cursor: grabbing; }
     .canvas-item.selected {
-      outline: 2px dashed #ec4899;
+      outline: 2.5px dashed #ec4899;
       outline-offset: 6px;
     }
     body.viewer-mode .canvas-item {
       cursor: default;
       outline: none !important;
+    }
+
+    /* Meredupkan UI otomatis saat jari sedang menggeser foto di HP */
+    body.is-dragging #editor-topbar,
+    body.is-dragging #inspector-panel,
+    body.is-dragging #zoom-controls {
+      opacity: 0.12 !important;
+      pointer-events: none !important;
     }
 
     /* Glossy 3D Glare */
@@ -99,14 +120,14 @@
     /* Variasi 12 Bingkai */
     .frame-polaroid {
       background: #ffffff;
-      padding: 12px 12px 42px 12px;
+      padding: 10px 10px 38px 10px;
       border-radius: 4px;
       box-shadow: 0 18px 38px rgba(0,0,0,0.18);
       color: #27272a;
     }
     .frame-dark-polaroid {
       background: #18181b;
-      padding: 12px 12px 42px 12px;
+      padding: 10px 10px 38px 10px;
       border-radius: 4px;
       border: 1px solid rgba(255,255,255,0.12);
       box-shadow: 0 20px 42px rgba(0,0,0,0.45);
@@ -163,9 +184,8 @@
     .frame-stamp {
       background: #fff;
       padding: 12px;
-      background-image: radial-gradient(circle at 0 0, transparent 0, transparent 5px, #fff 5.5px);
       box-shadow: 0 14px 30px rgba(0,0,0,0.18);
-      border: 4px dotted rgba(0,0,0,0.15);
+      border: 4px dotted rgba(0,0,0,0.18);
     }
     .frame-heart .media-inner {
       clip-path: path('M 130 235 C 130 235 15 160 15 82 C 15 40 48 12 85 12 C 108 12 123 25 130 38 C 137 25 152 12 175 12 C 212 12 245 40 245 82 C 245 160 130 235 130 235 Z');
@@ -186,160 +206,184 @@
       box-shadow: none !important;
     }
 
-    /* Custom Scrollbar Panel */
-    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
     ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.5); border-radius: 99px; }
   </style>
 </head>
 <body class="theme-scrapbook">
 
-  <!-- Top Bar (Hanya Muncul di Mode Editor) -->
-  <header id="editor-topbar" class="fixed top-3 left-3 right-3 z-50 flex flex-wrap items-center justify-between gap-2 bg-white/85 backdrop-blur-md text-zinc-800 px-4 py-2.5 rounded-2xl shadow-lg border border-black/5">
-    <div class="flex items-center gap-2 flex-wrap">
-      <span class="font-bold text-sm tracking-tight flex items-center gap-1.5 mr-2">
-        ✨ <span>Memory Studio</span>
-      </span>
+  <!-- Tombol Munculkan Menu Kembali (Saat Topbar Disembunyikan di HP) -->
+  <button id="show-ui-btn" onclick="toggleHideEditorUI(false)" class="hidden fixed top-2.5 right-2.5 z-50 px-3 py-1.5 rounded-full bg-zinc-900/85 text-white text-xs font-semibold shadow-lg backdrop-blur-md">
+    👁️ Tampilkan Menu
+  </button>
 
-      <!-- Pilihan Tema -->
-      <div class="flex items-center bg-zinc-100 p-1 rounded-xl text-xs font-medium">
-        <button onclick="setTheme('scrapbook')" data-theme-btn="scrapbook" class="px-2.5 py-1 rounded-lg transition bg-white shadow-sm">Scrapbook</button>
-        <button onclick="setTheme('y2k')" data-theme-btn="y2k" class="px-2.5 py-1 rounded-lg transition">Y2K / DigiCam</button>
-        <button onclick="setTheme('minimal')" data-theme-btn="minimal" class="px-2.5 py-1 rounded-lg transition">Minimalis</button>
+  <!-- Top Bar Ringkas & Scrollable di HP -->
+  <header id="editor-topbar" class="fixed top-2 left-2 right-2 z-50 bg-white/90 backdrop-blur-md text-zinc-800 px-2.5 py-2 rounded-2xl shadow-lg border border-black/10 transition-opacity duration-150 space-y-1.5">
+    <!-- Baris 1: Tema, 3D Cursor, Sembunyikan Menu -->
+    <div class="flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar">
+      <div class="flex items-center bg-zinc-100 p-0.5 rounded-xl text-[11px] font-medium shrink-0">
+        <button onclick="setTheme('scrapbook')" data-theme-btn="scrapbook" class="px-2 py-1 rounded-lg transition bg-white shadow-sm">Scrapbook</button>
+        <button onclick="setTheme('y2k')" data-theme-btn="y2k" class="px-2 py-1 rounded-lg transition">Y2K</button>
+        <button onclick="setTheme('minimal')" data-theme-btn="minimal" class="px-2 py-1 rounded-lg transition">Minimal</button>
       </div>
 
-      <!-- Saklar Global 3D Cursor -->
-      <button id="global-motion-btn" onclick="toggleGlobalMotion()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition flex items-center gap-1.5">
-        🌀 <span>3D Cursor: Aktif</span>
-      </button>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="global-motion-btn" onclick="toggleGlobalMotion()" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-indigo-50 text-indigo-700">
+          🌀 <span>3D: On</span>
+        </button>
+        <button onclick="toggleHideEditorUI(true)" title="Sembunyikan menu sementara" class="px-2 py-1 rounded-xl text-[11px] font-semibold bg-zinc-100 text-zinc-700">
+          🙈
+        </button>
+      </div>
     </div>
 
-    <div class="flex items-center gap-2 flex-wrap">
-      <label class="cursor-pointer px-3 py-1.5 rounded-xl text-xs font-semibold bg-pink-600 text-white hover:bg-pink-700 transition shadow-sm">
-        + Upload Foto / Video
+    <!-- Baris 2: Aksi Utama (Horizontal Scroll di Layar Kecil) -->
+    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px]">
+      <label class="cursor-pointer px-2.5 py-1.5 rounded-xl font-bold bg-pink-600 text-white shrink-0 shadow-xs">
+        + Foto/Vid
         <input type="file" id="media-upload" accept="image/*,video/*" multiple class="hidden" />
       </label>
 
-      <button onclick="addNoteItem()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-100 text-amber-900 hover:bg-amber-200 transition">
-        + Catatan
+      <button onclick="addNoteItem()" class="px-2.5 py-1.5 rounded-xl font-semibold bg-amber-100 text-amber-900 shrink-0">
+        + Teks
       </button>
 
-      <button onclick="openAccessoryModal()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-purple-100 text-purple-900 hover:bg-purple-200 transition">
-        + Aksesoris
+      <button onclick="openAccessoryModal()" class="px-2.5 py-1.5 rounded-xl font-semibold bg-purple-100 text-purple-900 shrink-0">
+        + Stiker
       </button>
 
-      <button onclick="enterBububMode()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-800 text-white hover:bg-zinc-900 transition">
-        👁️ Preview Mode Bubub
+      <button onclick="enterBububMode()" class="px-2.5 py-1.5 rounded-xl font-semibold bg-zinc-800 text-white shrink-0">
+        👁️ Mode Bubub
       </button>
 
-      <button onclick="exportForGitHub()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-sm">
-        ⬇️ Export HTML GitHub
+      <button onclick="exportForGitHub()" class="px-2.5 py-1.5 rounded-xl font-bold bg-emerald-600 text-white shrink-0 shadow-xs">
+        ⬇️ Export GitHub
       </button>
     </div>
   </header>
 
-  <!-- Kanvas 3D Utama -->
+  <!-- Kanvas 3D Utama dengan Camera Zoom & Pan -->
   <main id="stage-container">
-    <div id="canvas-world"></div>
+    <div id="canvas-camera">
+      <div id="canvas-world"></div>
+    </div>
   </main>
 
-  <!-- Panel Pengaturan Item Terpilih (Kanan) -->
-  <aside id="inspector-panel" class="hidden fixed top-20 right-3 bottom-4 w-72 z-50 bg-white/90 backdrop-blur-md text-zinc-800 p-4 rounded-2xl shadow-2xl border border-black/10 overflow-y-auto flex-col gap-3.5 text-xs">
-    <div class="flex items-center justify-between border-b pb-2">
-      <span class="font-bold text-sm">Atur Elemen</span>
-      <button onclick="deselectAll()" class="text-zinc-400 hover:text-zinc-700 text-base">✕</button>
-    </div>
+  <!-- Kontrol Zoom In / Zoom Out / Reset (Muncul di Editor & Viewer) -->
+  <div id="zoom-controls" class="fixed top-24 md:top-auto md:bottom-3 left-2.5 z-40 flex items-center gap-1 bg-white/85 backdrop-blur-md text-zinc-800 px-2 py-1 rounded-full shadow-md border border-black/10 text-xs transition-opacity duration-150">
+    <button onclick="stepZoom(-0.2)" class="w-7 h-7 rounded-full hover:bg-zinc-200/80 active:bg-zinc-300 font-bold text-base flex items-center justify-center">−</button>
+    <button onclick="resetCamera()" id="zoom-label" class="px-1.5 font-semibold text-[11px] min-w-[44px] text-center">100%</button>
+    <button onclick="stepZoom(0.2)" class="w-7 h-7 rounded-full hover:bg-zinc-200/80 active:bg-zinc-300 font-bold text-base flex items-center justify-center">+</button>
+  </div>
 
-    <!-- Kontrol Ikuti 3D Cursor vs Diam -->
-    <div class="bg-indigo-50/80 p-2.5 rounded-xl space-y-1.5">
-      <label class="font-semibold text-indigo-950 block">Respon Gerak 3D Cursor</label>
-      <div class="grid grid-cols-2 gap-1.5">
-        <button id="btn-follow-yes" onclick="updateSelected('followCursor', true)" class="py-1.5 px-2 rounded-lg font-semibold border transition">
-          🌀 Ikuti Cursor
+  <!-- Panel Pengaturan Item: Bottom Sheet Lipat di HP / Side Panel di Laptop -->
+  <aside id="inspector-panel" class="hidden fixed z-50 bg-white/95 backdrop-blur-md text-zinc-800 shadow-2xl border border-black/10 transition-all duration-200 bottom-0 left-0 right-0 rounded-t-3xl max-h-[42vh] md:top-24 md:right-3 md:bottom-auto md:left-auto md:w-72 md:rounded-2xl md:max-h-[calc(100vh-7rem)] flex-col text-xs">
+    <!-- Header Panel (Bisa Dilipat di HP) -->
+    <div class="flex items-center justify-between px-4 py-2.5 border-b shrink-0">
+      <div class="flex items-center gap-2">
+        <span class="font-bold text-xs" id="inspector-title">Atur Elemen</span>
+        <button id="btn-edit-text" onclick="editSelectedText()" class="hidden px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 font-semibold text-[11px]">
+          ✏️ Edit Teks
         </button>
-        <button id="btn-follow-no" onclick="updateSelected('followCursor', false)" class="py-1.5 px-2 rounded-lg font-semibold border transition">
-          📌 Diam (Statis)
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button onclick="changeLayer(1)" title="Maju" class="px-2 py-1 bg-zinc-100 rounded-lg font-semibold">⬆️</button>
+        <button onclick="changeLayer(-1)" title="Mundur" class="px-2 py-1 bg-zinc-100 rounded-lg font-semibold">⬇️</button>
+        <button onclick="deleteSelected()" title="Hapus" class="px-2 py-1 bg-red-100 text-red-700 rounded-lg font-semibold">🗑️</button>
+        <button onclick="toggleInspectorCollapse()" id="btn-collapse-inspector" class="md:hidden px-2 py-1 bg-zinc-200 rounded-lg font-bold">⌄</button>
+        <button onclick="deselectAll()" class="px-2 py-1 text-zinc-500 hover:text-zinc-800 font-bold">✕</button>
+      </div>
+    </div>
+
+    <!-- Isi Pengaturan yang Bisa Di-scroll -->
+    <div id="inspector-body" class="p-3.5 overflow-y-auto space-y-3">
+      <!-- Kontrol Ikuti 3D Cursor vs Diam -->
+      <div class="bg-indigo-50/80 p-2 rounded-xl space-y-1.5">
+        <label class="font-semibold text-indigo-950 block text-[11px]">Respon Gerak 3D Cursor</label>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-follow-yes" onclick="updateSelected('followCursor', true)" class="py-1.5 px-2 rounded-lg font-semibold border transition">
+            🌀 Ikuti Cursor
+          </button>
+          <button id="btn-follow-no" onclick="updateSelected('followCursor', false)" class="py-1.5 px-2 rounded-lg font-semibold border transition">
+            📌 Diam (Statis)
+          </button>
+        </div>
+      </div>
+
+      <!-- Khusus Foto: Hapus Background & Bingkai -->
+      <div id="photo-controls" class="space-y-2.5 hidden">
+        <button id="btn-remove-bg" onclick="removeSelectedBackground()" class="w-full py-2 px-3 rounded-xl font-bold bg-gradient-to-r from-pink-500 to-violet-600 text-white shadow">
+          ✂️ Hapus Background (Auto Cutout)
         </button>
+
+        <div>
+          <label class="font-semibold block mb-1">Bentuk Bingkai</label>
+          <select id="frame-select" onchange="updateSelected('frame', this.value)" class="w-full p-2 rounded-xl border bg-white font-medium">
+            <option value="frameless">✨ Tanpa Bingkai (Cutout / PNG)</option>
+            <option value="polaroid">Polaroid Klasik</option>
+            <option value="dark-polaroid">Dark Film Polaroid</option>
+            <option value="rounded">Rounded Clean</option>
+            <option value="glass">Glassmorphism</option>
+            <option value="arch">Arch / Kubah Estetik</option>
+            <option value="torn-paper">Sobekan Kertas</option>
+            <option value="film-strip">Film 35mm</option>
+            <option value="stamp">Prangko Vintage</option>
+            <option value="digicam">DigiCam Viewfinder</option>
+            <option value="heart">Love Heart</option>
+            <option value="star">Star Y2K</option>
+          </select>
+        </div>
+
+        <!-- Opsi Sticker Outline untuk Tanpa Bingkai -->
+        <div id="cutout-controls" class="bg-pink-50 p-2.5 rounded-xl space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-pink-950">Sticker Outline (Tepi Putih)</span>
+            <input type="checkbox" id="chk-outline" onchange="updateSelected('stickerOutline', this.checked)" class="accent-pink-600 w-4 h-4">
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px]"><span>Tebal Outline</span><span id="val-outline">4px</span></div>
+            <input type="range" id="rng-outline" min="0" max="12" value="4" oninput="updateSelected('outlineSize', Number(this.value))" class="w-full accent-pink-600">
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px]"><span>Bayangan 3D</span><span id="val-shadow">18px</span></div>
+            <input type="range" id="rng-shadow" min="0" max="40" value="18" oninput="updateSelected('shadowSize', Number(this.value))" class="w-full accent-pink-600">
+          </div>
+        </div>
       </div>
-    </div>
 
-    <!-- Khusus Foto: Hapus Background & Bingkai -->
-    <div id="photo-controls" class="space-y-3 hidden">
-      <button id="btn-remove-bg" onclick="removeSelectedBackground()" class="w-full py-2 px-3 rounded-xl font-bold bg-gradient-to-r from-pink-500 to-violet-600 text-white hover:opacity-95 transition shadow">
-        ✂️ Hapus Background (Auto Cutout)
-      </button>
-
-      <div>
-        <label class="font-semibold block mb-1">Bentuk Bingkai</label>
-        <select id="frame-select" onchange="updateSelected('frame', this.value)" class="w-full p-2 rounded-xl border bg-white font-medium">
-          <option value="frameless">✨ Tanpa Bingkai (Cutout / PNG)</option>
-          <option value="polaroid">Polaroid Klasik</option>
-          <option value="dark-polaroid">Dark Film Polaroid</option>
-          <option value="rounded">Rounded Clean</option>
-          <option value="glass">Glassmorphism</option>
-          <option value="arch">Arch / Kubah Estetik</option>
-          <option value="torn-paper">Sobekan Kertas</option>
-          <option value="film-strip">Film 35mm</option>
-          <option value="stamp">Prangko Vintage</option>
-          <option value="digicam">DigiCam Viewfinder</option>
-          <option value="heart">Love Heart</option>
-          <option value="star">Star Y2K</option>
-        </select>
-      </div>
-
-      <!-- Opsi Sticker Outline untuk Tanpa Bingkai -->
-      <div id="cutout-controls" class="bg-pink-50 p-2.5 rounded-xl space-y-2">
-        <div class="flex items-center justify-between">
-          <span class="font-semibold text-pink-950">Sticker Outline (Tepi Putih)</span>
-          <input type="checkbox" id="chk-outline" onchange="updateSelected('stickerOutline', this.checked)" class="accent-pink-600 w-4 h-4">
+      <!-- Slider Transformasi & 3D -->
+      <div class="space-y-2 border-t pt-2">
+        <div>
+          <div class="flex justify-between"><span>Ukuran</span><span id="val-width">200px</span></div>
+          <input type="range" id="rng-width" min="60" max="520" value="200" oninput="updateSelected('width', Number(this.value))" class="w-full accent-zinc-800">
         </div>
         <div>
-          <div class="flex justify-between text-[11px]"><span>Tebal Outline</span><span id="val-outline">4px</span></div>
-          <input type="range" id="rng-outline" min="0" max="12" value="4" oninput="updateSelected('outlineSize', Number(this.value))" class="w-full accent-pink-600">
+          <div class="flex justify-between"><span>Putar (2D Tilt)</span><span id="val-rotate">0°</span></div>
+          <input type="range" id="rng-rotate" min="-45" max="45" value="0" oninput="updateSelected('rotate', Number(this.value))" class="w-full accent-zinc-800">
         </div>
         <div>
-          <div class="flex justify-between text-[11px]"><span>Bayangan 3D</span><span id="val-shadow">18px</span></div>
-          <input type="range" id="rng-shadow" min="0" max="40" value="18" oninput="updateSelected('shadowSize', Number(this.value))" class="w-full accent-pink-600">
+          <div class="flex justify-between"><span>3D Pop-Out (Z-Depth)</span><span id="val-z">0px</span></div>
+          <input type="range" id="rng-z" min="-80" max="140" value="0" oninput="updateSelected('zDepth', Number(this.value))" class="w-full accent-indigo-600">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <div class="flex justify-between"><span>3D Tilt X</span><span id="val-tx">0°</span></div>
+            <input type="range" id="rng-tx" min="-30" max="30" value="0" oninput="updateSelected('tiltX', Number(this.value))" class="w-full accent-indigo-600">
+          </div>
+          <div>
+            <div class="flex justify-between"><span>3D Tilt Y</span><span id="val-ty">0°</span></div>
+            <input type="range" id="rng-ty" min="-30" max="30" value="0" oninput="updateSelected('tiltY', Number(this.value))" class="w-full accent-indigo-600">
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- Slider Transformasi & 3D -->
-    <div class="space-y-2.5 border-t pt-2.5">
-      <div>
-        <div class="flex justify-between"><span>Ukuran</span><span id="val-width">220px</span></div>
-        <input type="range" id="rng-width" min="70" max="520" value="220" oninput="updateSelected('width', Number(this.value))" class="w-full accent-zinc-800">
+      <!-- Ganti PIN Editor -->
+      <div class="border-t pt-2 flex items-center justify-between text-[11px] text-zinc-500">
+        <span>PIN Editor: <strong id="display-pin">1234</strong></span>
+        <button onclick="changePin()" class="underline text-zinc-700 font-semibold">Ubah PIN</button>
       </div>
-      <div>
-        <div class="flex justify-between"><span>Putar (2D Tilt)</span><span id="val-rotate">0°</span></div>
-        <input type="range" id="rng-rotate" min="-45" max="45" value="0" oninput="updateSelected('rotate', Number(this.value))" class="w-full accent-zinc-800">
-      </div>
-      <div>
-        <div class="flex justify-between"><span>3D Pop-Out (Z-Depth)</span><span id="val-z">0px</span></div>
-        <input type="range" id="rng-z" min="-80" max="140" value="0" oninput="updateSelected('zDepth', Number(this.value))" class="w-full accent-indigo-600">
-      </div>
-      <div class="grid grid-cols-2 gap-2">
-        <div>
-          <div class="flex justify-between"><span>3D Tilt X</span><span id="val-tx">0°</span></div>
-          <input type="range" id="rng-tx" min="-30" max="30" value="0" oninput="updateSelected('tiltX', Number(this.value))" class="w-full accent-indigo-600">
-        </div>
-        <div>
-          <div class="flex justify-between"><span>3D Tilt Y</span><span id="val-ty">0°</span></div>
-          <input type="range" id="rng-ty" min="-30" max="30" value="0" oninput="updateSelected('tiltY', Number(this.value))" class="w-full accent-indigo-600">
-        </div>
-      </div>
-    </div>
-
-    <!-- Layer & Hapus -->
-    <div class="grid grid-cols-3 gap-1.5 border-t pt-2.5">
-      <button onclick="changeLayer(1)" class="py-1.5 bg-zinc-100 hover:bg-zinc-200 rounded-lg font-semibold">⬆️ Maju</button>
-      <button onclick="changeLayer(-1)" class="py-1.5 bg-zinc-100 hover:bg-zinc-200 rounded-lg font-semibold">⬇️ Mundur</button>
-      <button onclick="deleteSelected()" class="py-1.5 bg-red-100 text-red-700 hover:bg-red-200 rounded-lg font-semibold">🗑️ Hapus</button>
-    </div>
-
-    <!-- Ganti PIN Editor -->
-    <div class="border-t pt-2.5 flex items-center justify-between text-[11px] text-zinc-500">
-      <span>PIN Editor: <strong id="display-pin">1234</strong></span>
-      <button onclick="changePin()" class="underline text-zinc-700 font-semibold">Ubah PIN</button>
     </div>
   </aside>
 
@@ -348,14 +392,14 @@
     <div class="bg-white text-zinc-800 rounded-2xl p-5 max-w-sm w-full shadow-2xl space-y-4">
       <div class="flex justify-between items-center">
         <h3 class="font-bold text-base">Pilih Aksesoris Tempel</h3>
-        <button onclick="closeAccessoryModal()" class="text-zinc-400 hover:text-zinc-800">✕</button>
+        <button onclick="closeAccessoryModal()" class="text-zinc-400 hover:text-zinc-800 text-lg">✕</button>
       </div>
       <div class="grid grid-cols-4 gap-2.5 text-center" id="accessory-grid"></div>
     </div>
   </div>
 
-  <!-- Tombol Gembok Rahasia di Pojok Kanan Bawah (Untuk Buka Editor dari Mode Bubub) -->
-  <button id="unlock-btn" onclick="promptUnlockEditor()" title="Editor Login" class="hidden fixed bottom-3 right-3 z-50 w-8 h-8 rounded-full bg-black/15 hover:bg-black/40 text-white/70 flex items-center justify-center text-xs backdrop-blur-xs transition">
+  <!-- Tombol Gembok Rahasia di Pojok Kanan Bawah -->
+  <button id="unlock-btn" onclick="promptUnlockEditor()" title="Editor Login" class="hidden fixed bottom-3 right-3 z-50 w-9 h-9 rounded-full bg-black/20 hover:bg-black/45 text-white/80 flex items-center justify-center text-xs backdrop-blur-xs transition">
     🔒
   </button>
 
@@ -363,9 +407,7 @@
     // ==========================================
     // KONFIGURASI & STATE AWAL
     // ==========================================
-    const STORAGE_KEY = 'bubub_memory_canvas_v1';
-
-    // Placeholder otomatis diisi saat di-export untuk GitHub
+    const STORAGE_KEY = 'bubub_memory_canvas_v2';
     const EMBEDDED_PROJECT = window.__EMBEDDED_PROJECT__ || null;
 
     const ACCESSORIES = [
@@ -387,13 +429,15 @@
       items: []
     };
 
+    let camera = { scale: 1, panX: 0, panY: 0 };
     let selectedId = null;
+    let inspectorCollapsed = false;
     let mouseNorm = { x: 0, y: 0 };
 
     function init() {
       if (EMBEDDED_PROJECT) {
         state = JSON.parse(JSON.stringify(EMBEDDED_PROJECT));
-        state.viewerMode = true; // Link GitHub selalu terbuka bersih sebagai Mode Bubub
+        state.viewerMode = true;
       } else {
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved) {
@@ -401,16 +445,16 @@
             state = { ...state, ...JSON.parse(saved) };
           } catch (e) {}
         } else {
-          // Contoh item awal
+          const initW = Math.min(240, window.innerWidth - 60);
           state.items = [
             {
               id: 'welcome-note',
               type: 'note',
-              text: 'Hai bubub ✨\nKlik tombol "+ Upload Foto / Video" di atas buat mulai nyusun kenangan kita!',
-              x: Math.max(40, window.innerWidth / 2 - 140),
-              y: Math.max(110, window.innerHeight / 2 - 90),
-              width: 270,
-              rotate: -3,
+              text: 'Hai bubub ✨\nTap "+ Foto/Vid" di atas buat mulai nyusun kenangan kita. Cubit layar untuk zoom in/out!',
+              x: Math.max(24, (window.innerWidth - initW) / 2),
+              y: Math.max(130, window.innerHeight * 0.28),
+              width: initW,
+              rotate: -2,
               zIndex: 1,
               zDepth: 25,
               tiltX: 0,
@@ -423,8 +467,10 @@
 
       applyThemeUI();
       applyModeUI();
+      applyCameraTransform();
       renderAccessoryGrid();
       renderAllItems();
+      setupStageGestures();
       startAnimationLoop();
     }
 
@@ -433,12 +479,128 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (e) {
-        console.warn('Storage penuh, gunakan tombol Export HTML GitHub untuk menyimpan permanen.');
+        console.warn('Storage penuh, gunakan tombol Export GitHub untuk menyimpan permanen.');
       }
     }
 
     // ==========================================
-    // TEMA & MODE EDITOR VS MODE BUBUB
+    // ZOOM IN / ZOOM OUT & PAN CAMERA
+    // ==========================================
+    function applyCameraTransform() {
+      const camEl = document.getElementById('canvas-camera');
+      camEl.style.transform = `translate3d(${camera.panX}px, ${camera.panY}px, 0) scale(${camera.scale})`;
+      document.getElementById('zoom-label').textContent = Math.round(camera.scale * 100) + '%';
+    }
+
+    function zoomAt(newScale, focalX, focalY) {
+      newScale = Math.min(3.0, Math.max(0.35, newScale));
+      const ratio = newScale / camera.scale;
+      camera.panX = focalX - (focalX - camera.panX) * ratio;
+      camera.panY = focalY - (focalY - camera.panY) * ratio;
+      camera.scale = newScale;
+      applyCameraTransform();
+    }
+
+    function stepZoom(delta) {
+      zoomAt(camera.scale + delta, window.innerWidth / 2, window.innerHeight / 2);
+    }
+
+    function resetCamera() {
+      camera = { scale: 1, panX: 0, panY: 0 };
+      applyCameraTransform();
+    }
+
+    function setupStageGestures() {
+      const stage = document.getElementById('stage-container');
+      const pointers = new Map();
+      let lastPinchDist = 0;
+      let lastPinchMid = null;
+      let isPanningBg = false;
+      let panStart = { x: 0, y: 0 };
+      let camStart = { x: 0, y: 0 };
+
+      stage.addEventListener('pointerdown', (e) => {
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        // Jika 2 jari menyentuh layar: aktifkan Pinch-to-Zoom & Pan
+        if (pointers.size === 2) {
+          isPanningBg = false;
+          document.body.classList.remove('is-dragging');
+          const pts = Array.from(pointers.values());
+          lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          lastPinchMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+          return;
+        }
+
+        // Jika 1 jari menyentuh area kosong: geser kanvas (Pan) & tutup seleksi
+        if (e.target.id === 'stage-container' || e.target.id === 'canvas-camera' || e.target.id === 'canvas-world') {
+          deselectAll();
+          isPanningBg = true;
+          panStart = { x: e.clientX, y: e.clientY };
+          camStart = { x: camera.panX, y: camera.panY };
+        }
+      });
+
+      stage.addEventListener('pointermove', (e) => {
+        // Update koordinat parallax 3D
+        mouseNorm.x = (e.clientX / window.innerWidth) * 2 - 1;
+        mouseNorm.y = (e.clientY / window.innerHeight) * 2 - 1;
+
+        if (!pointers.has(e.pointerId)) return;
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (pointers.size === 2) {
+          const pts = Array.from(pointers.values());
+          const currDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const currMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+
+          if (lastPinchDist > 0 && lastPinchMid) {
+            camera.panX += currMid.x - lastPinchMid.x;
+            camera.panY += currMid.y - lastPinchMid.y;
+            const scaleFactor = currDist / lastPinchDist;
+            zoomAt(camera.scale * scaleFactor, currMid.x, currMid.y);
+          }
+          lastPinchDist = currDist;
+          lastPinchMid = currMid;
+        } else if (pointers.size === 1 && isPanningBg) {
+          camera.panX = camStart.x + (e.clientX - panStart.x);
+          camera.panY = camStart.y + (e.clientY - panStart.y);
+          applyCameraTransform();
+        }
+      });
+
+      const endPointer = (e) => {
+        pointers.delete(e.pointerId);
+        if (pointers.size < 2) {
+          lastPinchDist = 0;
+          lastPinchMid = null;
+        }
+        if (pointers.size === 0) {
+          isPanningBg = false;
+        }
+      };
+
+      stage.addEventListener('pointerup', endPointer);
+      stage.addEventListener('pointercancel', endPointer);
+
+      // Mouse wheel zoom untuk desktop/laptop
+      stage.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.1 : 0.9;
+        zoomAt(camera.scale * factor, e.clientX, e.clientY);
+      }, { passive: false });
+    }
+
+    // Gyroscope HP halus untuk efek 3D di Mode Bubub
+    window.addEventListener('deviceorientation', (e) => {
+      if (e.gamma !== null && e.beta !== null) {
+        mouseNorm.x = Math.max(-1, Math.min(1, e.gamma / 30));
+        mouseNorm.y = Math.max(-1, Math.min(1, (e.beta - 45) / 30));
+      }
+    });
+
+    // ==========================================
+    // TEMA, HIDE UI & MODE EDITOR VS MODE BUBUB
     // ==========================================
     function setTheme(themeName) {
       state.theme = themeName;
@@ -461,9 +623,35 @@
       state.globalMotion = !state.globalMotion;
       const btn = document.getElementById('global-motion-btn');
       btn.innerHTML = state.globalMotion
-        ? '🌀 <span>3D Cursor: Aktif</span>'
-        : '📌 <span>3D Cursor: Diam</span>';
+        ? '🌀 <span>3D: On</span>'
+        : '📌 <span>3D: Diam</span>';
       saveState();
+    }
+
+    function toggleHideEditorUI(hide) {
+      const topbar = document.getElementById('editor-topbar');
+      const showBtn = document.getElementById('show-ui-btn');
+      if (hide) {
+        topbar.classList.add('hidden');
+        showBtn.classList.remove('hidden');
+        deselectAll();
+      } else {
+        topbar.classList.remove('hidden');
+        showBtn.classList.add('hidden');
+      }
+    }
+
+    function toggleInspectorCollapse() {
+      inspectorCollapsed = !inspectorCollapsed;
+      const body = document.getElementById('inspector-body');
+      const btn = document.getElementById('btn-collapse-inspector');
+      if (inspectorCollapsed) {
+        body.classList.add('hidden');
+        btn.textContent = '⌃';
+      } else {
+        body.classList.remove('hidden');
+        btn.textContent = '⌄';
+      }
     }
 
     function enterBububMode() {
@@ -494,34 +682,54 @@
 
     function applyModeUI() {
       const topbar = document.getElementById('editor-topbar');
+      const showBtn = document.getElementById('show-ui-btn');
       const unlockBtn = document.getElementById('unlock-btn');
+      const zoomCtrl = document.getElementById('zoom-controls');
+
       if (state.viewerMode) {
         document.body.classList.add('viewer-mode');
         topbar.classList.add('hidden');
+        showBtn.classList.add('hidden');
         unlockBtn.classList.remove('hidden');
+        zoomCtrl.className = 'fixed bottom-3 left-3 z-40 flex items-center gap-1 bg-black/25 backdrop-blur-md text-white/85 px-2 py-1 rounded-full text-xs transition-opacity duration-150';
         deselectAll();
       } else {
         document.body.classList.remove('viewer-mode');
         topbar.classList.remove('hidden');
+        showBtn.classList.add('hidden');
         unlockBtn.classList.add('hidden');
+        zoomCtrl.className = 'fixed top-24 md:top-auto md:bottom-3 left-2.5 z-40 flex items-center gap-1 bg-white/85 backdrop-blur-md text-zinc-800 px-2 py-1 rounded-full shadow-md border border-black/10 text-xs transition-opacity duration-150';
       }
-      document.querySelectorAll('[contenteditable]').forEach(el => {
-        el.contentEditable = !state.viewerMode;
-      });
     }
 
     // ==========================================
     // UPLOAD FOTO / VIDEO, CATATAN & AKSESORIS
     // ==========================================
+    function getSpawnPosition(itemWidth) {
+      // Muncul tepat di tengah layar HP/laptop yang sedang dilihat (memperhitungkan zoom & pan)
+      const centerX = (window.innerWidth / 2 - camera.panX) / camera.scale - itemWidth / 2;
+      const centerY = (window.innerHeight * 0.42 - camera.panY) / camera.scale - itemWidth / 2;
+      return {
+        x: Math.round(centerX + (Math.random() - 0.5) * 30),
+        y: Math.round(centerY + (Math.random() - 0.5) * 30)
+      };
+    }
+
     document.getElementById('media-upload').addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
+      let lastId = null;
+
       for (const file of files) {
         const isVideo = file.type.startsWith('video/');
         const dataUrl = await readFileAsDataURL(file);
         const isPng = file.type === 'image/png';
+        const defaultW = Math.min(isVideo ? 220 : 190, Math.round(window.innerWidth * 0.55));
+        const pos = getSpawnPosition(defaultW);
+        const id = 'item-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+        lastId = id;
 
         state.items.push({
-          id: 'item-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          id,
           type: isVideo ? 'video' : 'image',
           src: dataUrl,
           caption: 'our moment ♥',
@@ -529,10 +737,10 @@
           stickerOutline: isPng,
           outlineSize: 4,
           shadowSize: 18,
-          x: 120 + Math.random() * 180,
-          y: 110 + Math.random() * 140,
-          width: isVideo ? 260 : 220,
-          rotate: Math.round((Math.random() - 0.5) * 14),
+          x: pos.x,
+          y: pos.y,
+          width: defaultW,
+          rotate: Math.round((Math.random() - 0.5) * 12),
           zIndex: state.items.length + 1,
           zDepth: isPng ? 45 : 10,
           tiltX: 0,
@@ -542,6 +750,7 @@
       }
       e.target.value = '';
       renderAllItems();
+      if (lastId) selectItem(lastId);
       saveState();
     });
 
@@ -555,13 +764,15 @@
 
     function addNoteItem() {
       const id = 'note-' + Date.now();
+      const w = Math.min(200, Math.round(window.innerWidth * 0.58));
+      const pos = getSpawnPosition(w);
       state.items.push({
         id,
         type: 'note',
         text: 'Tulis pesan manis di sini...',
-        x: 160 + Math.random() * 140,
-        y: 130 + Math.random() * 120,
-        width: 220,
+        x: pos.x,
+        y: pos.y,
+        width: w,
         rotate: Math.round((Math.random() - 0.5) * 10),
         zIndex: state.items.length + 1,
         zDepth: 20,
@@ -597,13 +808,14 @@
       const acc = ACCESSORIES.find(a => a.id === accId);
       if (!acc) return;
       const id = 'acc-' + Date.now();
+      const pos = getSpawnPosition(90);
       state.items.push({
         id,
         type: 'accessory',
         svg: acc.svg,
-        x: 200 + Math.random() * 140,
-        y: 150 + Math.random() * 120,
-        width: 100,
+        x: pos.x,
+        y: pos.y,
+        width: 90,
         rotate: Math.round((Math.random() - 0.5) * 20),
         zIndex: state.items.length + 5,
         zDepth: 55,
@@ -645,7 +857,6 @@
         const w = canvas.width;
         const h = canvas.height;
 
-        // Sampel warna background dari keempat sudut
         const corners = [
           [0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1],
           [Math.floor(w / 2), 0], [0, Math.floor(h / 2)], [w - 1, Math.floor(h / 2)]
@@ -671,7 +882,6 @@
           return minD;
         }
 
-        // Masukkan semua piksel tepi ke antrean flood-fill
         for (let x = 0; x < w; x++) {
           queue[tail++] = x;
           queue[tail++] = (h - 1) * w + x;
@@ -690,7 +900,6 @@
           const idx = pos * 4;
           const dist = colorDist(data[idx], data[idx + 1], data[idx + 2]);
           if (dist < tolerance) {
-            // Feathering halus di tepi subjek
             data[idx + 3] = dist > tolerance - 14 ? Math.round(((dist - (tolerance - 14)) / 14) * 180) : 0;
 
             const x = pos % w;
@@ -718,7 +927,7 @@
     }
 
     // ==========================================
-    // RENDER KANVAS & INTERAKSI DRAG
+    // RENDER KANVAS & DRAG MULUS DI HP (1:1 ZOOM)
     // ==========================================
     function renderAllItems() {
       const world = document.getElementById('canvas-world');
@@ -759,11 +968,11 @@
             : `<img src="${item.src}" class="w-full h-auto block pointer-events-none" style="${filterStyle}" />`;
 
           const captionHtml = (item.frame === 'polaroid' || item.frame === 'dark-polaroid')
-            ? `<div contenteditable="${!state.viewerMode}" onblur="updateCaption('${item.id}', this.innerText)" class="font-handwriting text-xl text-center mt-2 outline-none cursor-text">${item.caption || ''}</div>`
+            ? `<div class="font-handwriting text-xl text-center mt-1.5 pointer-events-none">${item.caption || ''}</div>`
             : '';
 
           const digicamOverlay = item.frame === 'digicam'
-            ? `<div class="font-pixel text-xs text-emerald-400 flex justify-between px-1 pt-1"><span>● REC</span><span>'26 12 08</span></div>`
+            ? `<div class="font-pixel text-xs text-emerald-400 flex justify-between px-1 pt-1 pointer-events-none"><span>● REC</span><span>'26 12 08</span></div>`
             : '';
 
           el.innerHTML = `
@@ -778,8 +987,8 @@
           `;
         } else if (item.type === 'note') {
           el.innerHTML = `
-            <div class="bg-amber-100/95 text-zinc-800 p-4 rounded-xl shadow-xl border border-amber-300/60 relative">
-              <div contenteditable="${!state.viewerMode}" onblur="updateNoteText('${item.id}', this.innerText)" class="font-handwriting text-2xl leading-snug whitespace-pre-wrap outline-none cursor-text">${item.text}</div>
+            <div class="bg-amber-100/95 text-zinc-800 p-3.5 rounded-xl shadow-xl border border-amber-300/60 relative">
+              <div class="font-handwriting text-xl leading-snug whitespace-pre-wrap pointer-events-none">${item.text}</div>
               <div class="glare-overlay"></div>
             </div>
           `;
@@ -797,43 +1006,63 @@
     }
 
     function attachDragHandler(el, item) {
+      let activeDragId = null;
+      let startX = 0, startY = 0;
+      let origX = 0, origY = 0;
+      let hasMoved = false;
+
       el.addEventListener('pointerdown', (e) => {
         if (state.viewerMode) return;
-        if (e.target.isContentEditable) return;
+        if (!e.isPrimary) {
+          // Jika jari kedua menyentuh layar saat geser, batalkan drag agar pinch-zoom berjalan mulus
+          activeDragId = null;
+          document.body.classList.remove('is-dragging');
+          return;
+        }
 
         e.stopPropagation();
         selectItem(item.id);
 
-        const startX = e.clientX;
-        const startY = e.clientY;
-        const origX = item.x;
-        const origY = item.y;
+        activeDragId = e.pointerId;
+        startX = e.clientX;
+        startY = e.clientY;
+        origX = item.x;
+        origY = item.y;
+        hasMoved = false;
 
         el.setPointerCapture(e.pointerId);
+      });
 
-        const onMove = (ev) => {
-          item.x = origX + (ev.clientX - startX);
-          item.y = origY + (ev.clientY - startY);
+      el.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== activeDragId) return;
+
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+
+        if (!hasMoved && Math.hypot(dx, dy) > 4) {
+          hasMoved = true;
+          document.body.classList.add('is-dragging');
+        }
+
+        if (hasMoved) {
+          // Bagi dengan camera.scale supaya posisi elemen mengikuti jari secara presisi 1:1 saat di-zoom
+          item.x = origX + dx / camera.scale;
+          item.y = origY + dy / camera.scale;
           el.style.left = item.x + 'px';
           el.style.top = item.y + 'px';
-        };
-
-        const onUp = () => {
-          el.removeEventListener('pointermove', onMove);
-          el.removeEventListener('pointerup', onUp);
-          saveState();
-        };
-
-        el.addEventListener('pointermove', onMove);
-        el.addEventListener('pointerup', onUp);
+        }
       });
-    }
 
-    document.getElementById('stage-container').addEventListener('pointerdown', (e) => {
-      if (e.target.id === 'stage-container' || e.target.id === 'canvas-world') {
-        deselectAll();
-      }
-    });
+      const finishDrag = (e) => {
+        if (e.pointerId !== activeDragId) return;
+        activeDragId = null;
+        document.body.classList.remove('is-dragging');
+        if (hasMoved) saveState();
+      };
+
+      el.addEventListener('pointerup', finishDrag);
+      el.addEventListener('pointercancel', finishDrag);
+    }
 
     function selectItem(id) {
       if (state.viewerMode) return;
@@ -861,7 +1090,12 @@
       panel.classList.remove('hidden');
       panel.classList.add('flex');
 
-      // Tombol Ikuti 3D Cursor vs Diam
+      const labels = { image: 'Atur Foto', video: 'Atur Video', note: 'Atur Catatan', accessory: 'Atur Stiker' };
+      document.getElementById('inspector-title').textContent = labels[item.type] || 'Atur Elemen';
+
+      const canEditText = item.type === 'note' || item.frame === 'polaroid' || item.frame === 'dark-polaroid';
+      document.getElementById('btn-edit-text').classList.toggle('hidden', !canEditText);
+
       const yesBtn = document.getElementById('btn-follow-yes');
       const noBtn = document.getElementById('btn-follow-no');
       if (item.followCursor) {
@@ -900,6 +1134,26 @@
       document.getElementById('display-pin').textContent = state.pin;
     }
 
+    function editSelectedText() {
+      const item = state.items.find(i => i.id === selectedId);
+      if (!item) return;
+      if (item.type === 'note') {
+        const next = prompt('Ubah isi catatan:', item.text);
+        if (next !== null) {
+          item.text = next;
+          renderAllItems();
+          saveState();
+        }
+      } else if (item.frame === 'polaroid' || item.frame === 'dark-polaroid') {
+        const next = prompt('Ubah tulisan bawah Polaroid:', item.caption || '');
+        if (next !== null) {
+          item.caption = next;
+          renderAllItems();
+          saveState();
+        }
+      }
+    }
+
     function updateSelected(key, value) {
       const item = state.items.find(i => i.id === selectedId);
       if (!item) return;
@@ -907,16 +1161,6 @@
       renderAllItems();
       syncInspector();
       saveState();
-    }
-
-    function updateCaption(id, text) {
-      const item = state.items.find(i => i.id === id);
-      if (item) { item.caption = text; saveState(); }
-    }
-
-    function updateNoteText(id, text) {
-      const item = state.items.find(i => i.id === id);
-      if (item) { item.text = text; saveState(); }
     }
 
     function changeLayer(delta) {
@@ -937,11 +1181,6 @@
     // ==========================================
     // LOOP ANIMASI 3D CURSOR & PARALLAX
     // ==========================================
-    window.addEventListener('pointermove', (e) => {
-      mouseNorm.x = (e.clientX / window.innerWidth) * 2 - 1;
-      mouseNorm.y = (e.clientY / window.innerHeight) * 2 - 1;
-    });
-
     function startAnimationLoop() {
       function tick() {
         const nodes = document.querySelectorAll('.canvas-item');
@@ -957,14 +1196,12 @@
           const cursorShiftX = active3D ? mouseNorm.x * 14 * depthFactor : 0;
           const cursorShiftY = active3D ? mouseNorm.y * 14 * depthFactor : 0;
 
-          const totalX = cursorShiftX;
-          const totalY = cursorShiftY;
           const totalZ = item.zDepth || 0;
           const totalRX = (item.tiltX || 0) + cursorTiltX;
           const totalRY = (item.tiltY || 0) + cursorTiltY;
           const totalRZ = item.rotate || 0;
 
-          el.style.transform = `translate3d(${totalX}px, ${totalY}px, ${totalZ}px) rotateX(${totalRX}deg) rotateY(${totalRY}deg) rotateZ(${totalRZ}deg)`;
+          el.style.transform = `translate3d(${cursorShiftX}px, ${cursorShiftY}px, ${totalZ}px) rotateX(${totalRX}deg) rotateY(${totalRY}deg) rotateZ(${totalRZ}deg)`;
 
           const glare = el.querySelector('.glare-overlay');
           if (glare) {
@@ -988,6 +1225,8 @@
     // ==========================================
     function exportForGitHub() {
       deselectAll();
+      document.body.classList.remove('is-dragging');
+
       const exportPayload = JSON.stringify({
         theme: state.theme,
         globalMotion: state.globalMotion,
@@ -997,7 +1236,6 @@
       });
 
       const docClone = document.documentElement.cloneNode(true);
-      // Hapus elemen hasil render sementara agar tidak dobel saat dibuka
       const worldClone = docClone.querySelector('#canvas-world');
       if (worldClone) worldClone.innerHTML = '';
 
