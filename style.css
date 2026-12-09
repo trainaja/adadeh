@@ -1,0 +1,244 @@
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  transition: background 0.5s ease, color 0.5s ease;
+}
+
+/* 3 Tema Utama */
+body.theme-scrapbook {
+  background-color: #f6efe6;
+  background-image:
+    radial-gradient(#d8c7b4 1px, transparent 1px),
+    radial-gradient(#e5d7c6 1px, #f6efe6 1px);
+  background-size: 28px 28px;
+  background-position: 0 0, 14px 14px;
+  color: #3d3128;
+}
+
+body.theme-y2k {
+  background: radial-gradient(circle at 20% 20%, #ffd6ec 0%, #dbeafe 45%, #e9d5ff 100%);
+  color: #2e1065;
+}
+
+body.theme-y2k::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background-image: linear-gradient(rgba(255,255,255,0.45) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(255,255,255,0.45) 1px, transparent 1px);
+  background-size: 36px 36px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+body.theme-minimal {
+  background: radial-gradient(circle at 50% 0%, #27272a 0%, #09090b 85%);
+  color: #f4f4f5;
+}
+
+.font-handwriting { font-family: 'Caveat', cursive; }
+.font-serif-aesthetic { font-family: 'Playfair Display', serif; }
+.font-pixel { font-family: 'VT323', monospace; }
+
+/* 3D Stage & Camera (Zoom + Pan) */
+#stage-container {
+  perspective: 1400px;
+  width: 100vw;
+  height: 100vh;
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+}
+
+#canvas-camera {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-origin: 0 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+#canvas-world {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+}
+
+.canvas-item {
+  position: absolute;
+  transform-style: preserve-3d;
+  cursor: grab;
+  touch-action: none;
+  will-change: transform;
+}
+
+.canvas-item:active { cursor: grabbing; }
+
+.canvas-item.selected {
+  outline: 2.5px dashed #ec4899;
+  outline-offset: 6px;
+}
+
+.canvas-item.selected.pan-media-active {
+  outline: 2.5px solid #0ea5e9;
+  cursor: move;
+}
+
+body.viewer-mode .canvas-item {
+  cursor: default;
+  outline: none !important;
+}
+
+/* Meredupkan UI otomatis saat jari sedang menggeser foto di HP */
+body.is-dragging #editor-topbar,
+body.is-dragging #inspector-panel,
+body.is-dragging #zoom-controls {
+  opacity: 0.12 !important;
+  pointer-events: none !important;
+}
+
+/* Glossy 3D Glare */
+.glare-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  mix-blend-mode: overlay;
+  z-index: 20;
+}
+
+/* Variasi 12 Bingkai */
+.frame-polaroid {
+  background: #ffffff;
+  padding: 10px 10px 38px 10px;
+  border-radius: 4px;
+  box-shadow: 0 18px 38px rgba(0,0,0,0.18);
+  color: #27272a;
+}
+
+.frame-dark-polaroid {
+  background: #18181b;
+  padding: 10px 10px 38px 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(255,255,255,0.12);
+  box-shadow: 0 20px 42px rgba(0,0,0,0.45);
+  color: #f4f4f5;
+}
+
+.frame-rounded {
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: 0 18px 36px rgba(0,0,0,0.22);
+}
+
+.frame-glass {
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  padding: 10px;
+  border-radius: 22px;
+  box-shadow: 0 18px 38px rgba(0,0,0,0.18);
+}
+
+.frame-arch {
+  background: #fffdf9;
+  padding: 10px;
+  border-radius: 999px 999px 18px 18px;
+  box-shadow: 0 18px 36px rgba(0,0,0,0.18);
+}
+
+.frame-arch .media-inner {
+  border-radius: 999px 999px 12px 12px;
+  overflow: hidden;
+}
+
+.frame-torn-paper {
+  background: #fcfaf5;
+  padding: 12px;
+  clip-path: polygon(1% 2%, 14% 0%, 28% 2%, 44% 0%, 60% 2%, 77% 0%, 91% 2%, 99% 1%, 98% 18%, 100% 35%, 98% 54%, 100% 73%, 98% 90%, 99% 99%, 82% 98%, 65% 100%, 47% 98%, 29% 100%, 12% 98%, 1% 99%, 2% 80%, 0% 62%, 2% 42%, 0% 21%);
+}
+
+.frame-film-strip {
+  background: #111111;
+  padding: 10px 22px;
+  border-radius: 6px;
+  box-shadow: 0 18px 36px rgba(0,0,0,0.4);
+  position: relative;
+}
+
+.frame-film-strip::before, .frame-film-strip::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  width: 10px;
+  background-image: repeating-linear-gradient(to bottom, #f4f4f5 0 8px, transparent 8px 16px);
+  opacity: 0.75;
+}
+
+.frame-film-strip::before { left: 6px; }
+.frame-film-strip::after { right: 6px; }
+
+.frame-stamp {
+  background: #fff;
+  padding: 12px;
+  box-shadow: 0 14px 30px rgba(0,0,0,0.18);
+  border: 4px dotted rgba(0,0,0,0.18);
+}
+
+/* Heart & Star Responsif */
+.frame-heart {
+  filter: drop-shadow(0 14px 24px rgba(225, 29, 72, 0.28));
+}
+
+.frame-heart .media-inner {
+  aspect-ratio: 1 / 1;
+  clip-path: url(#clip-heart);
+  -webkit-clip-path: url(#clip-heart);
+}
+
+.frame-star {
+  filter: drop-shadow(0 14px 24px rgba(234, 179, 8, 0.3));
+}
+
+.frame-star .media-inner {
+  aspect-ratio: 1 / 1;
+  clip-path: url(#clip-star);
+  -webkit-clip-path: url(#clip-star);
+}
+
+.frame-digicam {
+  background: #1e293b;
+  padding: 10px;
+  border-radius: 12px;
+  border: 2px solid #475569;
+  box-shadow: 0 18px 36px rgba(0,0,0,0.35);
+}
+
+.frame-frameless {
+  background: transparent !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.5); border-radius: 99px; }
