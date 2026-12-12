@@ -6,6 +6,7 @@ let currentBoardId = null;
 let state = {
   theme: 'scrapbook',
   globalMotion: true,
+  customBg: null,
   pin: '',
   viewerMode: false,
   items: []
@@ -89,6 +90,7 @@ async function init() {
       state = {
         theme: boardData.theme || 'scrapbook',
         globalMotion: boardData.globalMotion ?? true,
+        customBg: boardData.customBg || null,
         pin: boardData.pin || '',
         viewerMode: !unlocked,
         items: boardData.items || []
@@ -128,6 +130,7 @@ function saveDraft() {
     localStorage.setItem(DRAFT_KEY, JSON.stringify({
       theme: state.theme,
       globalMotion: state.globalMotion,
+      customBg: state.customBg,
       items: state.items
     }));
   } catch (e) {}
@@ -205,6 +208,7 @@ async function submitSaveBoard() {
         boardData: {
           theme: state.theme,
           globalMotion: state.globalMotion,
+          customBg: state.customBg,
           items: state.items
         }
       })
@@ -349,22 +353,99 @@ window.addEventListener('deviceorientation', (e) => {
 });
 
 // ==========================================
-// TEMA, HIDE UI & MODE EDITOR VS VIEWER
+// TEMA, KUSTOM BACKGROUND & MODE VIEWER
 // ==========================================
 function setTheme(themeName) {
   state.theme = themeName;
+  state.customBg = null;
   applyThemeUI();
   saveDraft();
 }
 
 function applyThemeUI() {
-  document.body.classList.remove('theme-scrapbook', 'theme-y2k', 'theme-minimal');
+  document.body.classList.remove(
+    'theme-scrapbook',
+    'theme-y2k',
+    'theme-minimal',
+    'theme-retro',
+    'theme-brutalism',
+    'theme-galaxy'
+  );
   document.body.classList.add('theme-' + state.theme);
+
+  if (state.customBg && state.customBg.type === 'color') {
+    document.body.style.background = state.customBg.value;
+  } else if (state.customBg && state.customBg.type === 'image') {
+    document.body.style.background = `url("${state.customBg.value}") center center / cover no-repeat fixed`;
+  } else {
+    document.body.style.background = '';
+  }
+
   document.querySelectorAll('[data-theme-btn]').forEach(btn => {
-    const active = btn.getAttribute('data-theme-btn') === state.theme;
+    const active = !state.customBg && btn.getAttribute('data-theme-btn') === state.theme;
     btn.classList.toggle('bg-white', active);
     btn.classList.toggle('shadow-sm', active);
     btn.classList.toggle('font-bold', active);
+  });
+}
+
+function openBgModal() {
+  const modal = document.getElementById('bg-modal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function closeBgModal() {
+  const modal = document.getElementById('bg-modal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+function setCustomBgColor(hexColor) {
+  state.customBg = { type: 'color', value: hexColor };
+  applyThemeUI();
+  saveDraft();
+}
+
+function resetCustomBg() {
+  state.customBg = null;
+  applyThemeUI();
+  saveDraft();
+  closeBgModal();
+}
+
+const bgImageInput = document.getElementById('bg-image-upload');
+if (bgImageInput) {
+  bgImageInput.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1280;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        state.customBg = {
+          type: 'image',
+          value: canvas.toDataURL('image/jpeg', 0.78)
+        };
+        applyThemeUI();
+        saveDraft();
+        closeBgModal();
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
   });
 }
 
