@@ -1,4 +1,4 @@
-const GH_CONFIG_KEY = 'bubub_gh_sync_config_v1';
+const WORKER_URL = 'https://adadeh.tra81898.workers.dev';
 
 let state = {
   theme: 'scrapbook',
