@@ -1,9 +1,12 @@
 const WORKER_URL = 'https://adadeh.tra81898.workers.dev';
 
+const DRAFT_KEY = 'bubub_new_board_draft_v1';
+
+let currentBoardId = null;
 let state = {
   theme: 'scrapbook',
   globalMotion: true,
-  pin: '1234',
+  pin: '',
   viewerMode: false,
   items: []
 };
@@ -13,6 +16,26 @@ let selectedId = null;
 let panMediaMode = false;
 let inspectorCollapsed = false;
 let mouseNorm = { x: 0, y: 0 };
+
+function getDefaultItems() {
+  const initW = Math.min(240, window.innerWidth - 60);
+  return [
+    {
+      id: 'welcome-note',
+      type: 'note',
+      text: 'tap "+ Foto/Vid" atau "+ Teks" di atas buat mulai nyusun halaman kamu. kalau udah selesai klik "☁️ Simpan & Buat Link"!',
+      x: Math.max(24, (window.innerWidth - initW) / 2),
+      y: Math.max(130, window.innerHeight * 0.26),
+      width: initW,
+      rotate: -2,
+      zIndex: 1,
+      zDepth: 25,
+      tiltX: 0,
+      tiltY: 0,
+      followCursor: true
+    }
+  ];
+}
 
 function detectRepoFromLocation() {
   const host = window.location.hostname;
@@ -25,14 +48,16 @@ function detectRepoFromLocation() {
   return null;
 }
 
-async function loadCloudData() {
-  const detected = detectRepoFromLocation();
+async function fetchBoardById(boardId) {
   const urls = [];
-
-  if (detected) {
-    urls.push(`https://raw.githubusercontent.com/${detected.owner}/${detected.repo}/main/data.json?t=${Date.now()}`);
+  if (WORKER_URL) {
+    urls.push(`${WORKER_URL}?id=${encodeURIComponent(boardId)}`);
   }
-  urls.push(`./data.json?t=${Date.now()}`);
+  const detected = detectRepoFromLocation();
+  if (detected) {
+    urls.push(`https://raw.githubusercontent.com/${detected.owner}/${detected.repo}/main/boards/${boardId}.json?t=${Date.now()}`);
+  }
+  urls.push(`./boards/${boardId}.json?t=${Date.now()}`);
 
   for (const url of urls) {
     try {
@@ -46,40 +71,44 @@ async function loadCloudData() {
 }
 
 async function init() {
-  const isGitHubPages = window.location.hostname.endsWith('.github.io');
-  const sessionUnlocked = sessionStorage.getItem('bubub_editor_unlocked') === '1';
+  const params = new URLSearchParams(window.location.search);
+  const boardId = params.get('id');
 
-  const cloudData = await loadCloudData();
-  if (cloudData) {
-    state = { ...state, ...cloudData };
-    state.viewerMode = isGitHubPages ? !sessionUnlocked : false;
-  } else {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      try {
-        state = { ...state, ...JSON.parse(saved) };
-      } catch (e) {}
+  if (boardId) {
+    currentBoardId = boardId;
+    const loader = document.getElementById('loading-overlay');
+    loader.classList.remove('hidden');
+    loader.classList.add('flex');
+
+    const boardData = await fetchBoardById(boardId);
+    loader.classList.add('hidden');
+    loader.classList.remove('flex');
+
+    if (boardData) {
+      const unlocked = sessionStorage.getItem('unlocked_board_' + boardId) === '1';
+      state = {
+        theme: boardData.theme || 'scrapbook',
+        globalMotion: boardData.globalMotion ?? true,
+        pin: boardData.pin || '',
+        viewerMode: !unlocked,
+        items: boardData.items || []
+      };
     } else {
-      const initW = Math.min(240, window.innerWidth - 60);
-      state.items = [
-        {
-          id: 'welcome-note',
-          type: 'note',
-          text: 'cuma tempat kecil buat nyimpen bukti kalau kamu emang secantik dan seimut itu. makasih ya udah sering nemenin dan selalu bikin suasana jadi seru.',
-          x: Math.max(24, (window.innerWidth - initW) / 2),
-          y: Math.max(130, window.innerHeight * 0.26),
-          width: initW,
-          rotate: -2,
-          zIndex: 1,
-          zDepth: 25,
-          tiltX: 0,
-          tiltY: 0,
-          followCursor: true
-        }
-      ];
+      alert('Halaman dengan ID tersebut tidak ditemukan. Membuka kanvas baru...');
+      window.history.replaceState({}, '', window.location.pathname);
+      currentBoardId = null;
+      state.items = getDefaultItems();
     }
-    if (isGitHubPages && !sessionUnlocked) {
-      state.viewerMode = true;
+  } else {
+    const draft = localStorage.getItem(DRAFT_KEY);
+    if (draft) {
+      try {
+        state = { ...state, ...JSON.parse(draft), viewerMode: false };
+      } catch (e) {
+        state.items = getDefaultItems();
+      }
+    } else {
+      state.items = getDefaultItems();
     }
   }
 
@@ -93,124 +122,117 @@ async function init() {
   startAnimationLoop();
 }
 
-function saveState() {
+function saveDraft() {
+  if (currentBoardId) return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({
+      theme: state.theme,
+      globalMotion: state.globalMotion,
+      items: state.items
+    }));
   } catch (e) {}
 }
 
+function resetBoardToBlank() {
+  if (!confirm('Bersihkan semua foto & catatan di kanvas ini?')) return;
+  deselectAll();
+  state.items = [];
+  if (!currentBoardId) {
+    localStorage.removeItem(DRAFT_KEY);
+  }
+  renderAllItems();
+}
+
 // ==========================================
-// AUTO-SAVE LANGSUNG KE GITHUB VIA API
+// SIMPAN MULTI-USER VIA CLOUDFLARE WORKER
 // ==========================================
-function getGitHubConfig() {
-  let cfg = {};
-  try {
-    cfg = JSON.parse(localStorage.getItem(GH_CONFIG_KEY) || '{}');
-  } catch (e) {}
-  const detected = detectRepoFromLocation();
-  return {
-    owner: cfg.owner || (detected ? detected.owner : ''),
-    repo: cfg.repo || (detected ? detected.repo : ''),
-    token: cfg.token || ''
-  };
+function openSaveModal() {
+  const titleEl = document.getElementById('save-modal-title');
+  const descEl = document.getElementById('save-modal-desc');
+  const pinInput = document.getElementById('board-pin-input');
+
+  if (currentBoardId) {
+    titleEl.textContent = '☁️ Perbarui Link Kamu';
+    descEl.textContent = 'Perubahan akan langsung tersimpan ke link unik kamu yang sudah ada.';
+    pinInput.value = state.pin || '';
+  } else {
+    titleEl.textContent = '☁️ Simpan & Buat Link Unik';
+    descEl.textContent = 'Buat PIN rahasia (3–6 angka/huruf) agar hanya kamu yang bisa mengedit ulang halaman ini nanti.';
+    pinInput.value = '';
+  }
+
+  document.getElementById('save-modal').classList.remove('hidden');
+  document.getElementById('save-modal').classList.add('flex');
 }
 
-function openSyncModal() {
-  const cfg = getGitHubConfig();
-  document.getElementById('gh-owner').value = cfg.owner;
-  document.getElementById('gh-repo').value = cfg.repo;
-  document.getElementById('gh-token').value = cfg.token;
-  document.getElementById('sync-modal').classList.remove('hidden');
-  document.getElementById('sync-modal').classList.add('flex');
+function closeSaveModal() {
+  document.getElementById('save-modal').classList.add('hidden');
+  document.getElementById('save-modal').classList.remove('flex');
 }
 
-function closeSyncModal() {
-  document.getElementById('sync-modal').classList.add('hidden');
-  document.getElementById('sync-modal').classList.remove('flex');
+function closeShareModal() {
+  document.getElementById('share-modal').classList.add('hidden');
+  document.getElementById('share-modal').classList.remove('flex');
 }
 
-function saveGitHubConfig() {
-  const owner = document.getElementById('gh-owner').value.trim();
-  const repo = document.getElementById('gh-repo').value.trim();
-  const token = document.getElementById('gh-token').value.trim();
+function copyGeneratedLink() {
+  const input = document.getElementById('generated-link-input');
+  input.select();
+  navigator.clipboard.writeText(input.value).catch(() => document.execCommand('copy'));
+  const btn = document.getElementById('btn-copy-share');
+  btn.textContent = '✅ Link Tersalin!';
+  setTimeout(() => { btn.textContent = '📋 Salin Link'; }, 2000);
+}
 
-  if (!owner || !repo || !token) {
-    alert('Lengkapi Username, Nama Repository, dan Token terlebih dahulu.');
+async function submitSaveBoard() {
+  const pinVal = document.getElementById('board-pin-input').value.trim();
+  if (pinVal.length < 3) {
+    alert('Masukkan PIN minimal 3 karakter!');
     return;
   }
 
-  localStorage.setItem(GH_CONFIG_KEY, JSON.stringify({ owner, repo, token }));
-  closeSyncModal();
-  saveDirectToGitHub();
-}
-
-function utf8ToBase64(str) {
-  const bytes = new TextEncoder().encode(str);
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-  }
-  return btoa(binary);
-}
-
-async function saveDirectToGitHub() {
-  const cfg = getGitHubConfig();
-  if (!cfg.owner || !cfg.repo || !cfg.token) {
-    openSyncModal();
-    return;
-  }
-
-  const btn = document.getElementById('btn-cloud-save');
-  btn.textContent = '⏳ Menyimpan...';
+  const btn = document.getElementById('btn-confirm-save');
+  btn.textContent = '⏳ Menyimpan ke server...';
   btn.disabled = true;
 
   try {
-    const apiUrl = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/data.json`;
-    const headers = {
-      'Authorization': `Bearer ${cfg.token}`,
-      'Accept': 'application/vnd.github+json',
-      'Content-Type': 'application/json'
-    };
-
-    // Ambil SHA file data.json jika sudah ada sebelumnya
-    let sha = undefined;
-    const checkRes = await fetch(`${apiUrl}?t=${Date.now()}`, { headers });
-    if (checkRes.ok) {
-      const existing = await checkRes.json();
-      sha = existing.sha;
-    }
-
-    const payload = JSON.stringify({
-      theme: state.theme,
-      globalMotion: state.globalMotion,
-      pin: state.pin,
-      items: state.items
-    });
-
-    const putRes = await fetch(apiUrl, {
-      method: 'PUT',
-      headers,
+    const res = await fetch(WORKER_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        message: 'Update tampilan & foto',
-        content: utf8ToBase64(payload),
-        ...(sha ? { sha } : {})
+        id: currentBoardId,
+        pin: pinVal,
+        boardData: {
+          theme: state.theme,
+          globalMotion: state.globalMotion,
+          items: state.items
+        }
       })
     });
 
-    if (!putRes.ok) {
-      const err = await putRes.json().catch(() => ({}));
-      throw new Error(err.message || `Gagal (${putRes.status})`);
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || 'Gagal menyimpan');
     }
 
-    btn.textContent = '✅ Tersimpan!';
-    setTimeout(() => {
-      btn.textContent = '☁️ Simpan ke Link';
-      btn.disabled = false;
-    }, 2000);
+    currentBoardId = data.id;
+    state.pin = pinVal;
+    sessionStorage.setItem('unlocked_board_' + currentBoardId, '1');
+    localStorage.removeItem(DRAFT_KEY);
+
+    const shareUrl = `${window.location.origin}${window.location.pathname}?id=${currentBoardId}`;
+    window.history.replaceState({}, '', `?id=${currentBoardId}`);
+
+    closeSaveModal();
+    applyModeUI();
+
+    document.getElementById('generated-link-input').value = shareUrl;
+    document.getElementById('share-modal').classList.remove('hidden');
+    document.getElementById('share-modal').classList.add('flex');
   } catch (err) {
-    alert('Gagal menyimpan ke GitHub: ' + err.message + '\nCek kembali Token dan Nama Repository di ikon ⚙️.');
-    btn.textContent = '☁️ Simpan ke Link';
+    alert('Gagal menyimpan: ' + err.message);
+  } finally {
+    btn.textContent = 'Simpan & Dapatkan Link';
     btn.disabled = false;
   }
 }
@@ -327,12 +349,12 @@ window.addEventListener('deviceorientation', (e) => {
 });
 
 // ==========================================
-// TEMA, HIDE UI & MODE EDITOR VS MODE BUBUB
+// TEMA, HIDE UI & MODE EDITOR VS VIEWER
 // ==========================================
 function setTheme(themeName) {
   state.theme = themeName;
   applyThemeUI();
-  saveState();
+  saveDraft();
 }
 
 function applyThemeUI() {
@@ -352,7 +374,7 @@ function toggleGlobalMotion() {
   btn.innerHTML = state.globalMotion
     ? '🌀 <span>3D: On</span>'
     : '📌 <span>3D: Diam</span>';
-  saveState();
+  saveDraft();
 }
 
 function toggleHideEditorUI(hide) {
@@ -395,61 +417,60 @@ function resetMediaFraming() {
   item.mediaY = 0;
   renderAllItems();
   syncInspector();
-  saveState();
+  saveDraft();
 }
 
 function enterBububMode() {
   deselectAll();
-  sessionStorage.removeItem('bubub_editor_unlocked');
+  if (currentBoardId) {
+    sessionStorage.removeItem('unlocked_board_' + currentBoardId);
+  }
   state.viewerMode = true;
   applyModeUI();
 }
 
 function promptUnlockEditor() {
-  const input = prompt('Masukkan PIN Editor untuk mengubah halaman:');
+  const input = prompt('Masukkan PIN halaman ini untuk mengedit:');
+  if (input === null) return;
   if (input === state.pin) {
-    sessionStorage.setItem('bubub_editor_unlocked', '1');
+    if (currentBoardId) {
+      sessionStorage.setItem('unlocked_board_' + currentBoardId, '1');
+    }
     state.viewerMode = false;
     applyModeUI();
-  } else if (input !== null) {
+  } else {
     alert('PIN salah!');
-  }
-}
-
-function changePin() {
-  const next = prompt('Masukkan PIN Editor baru (4-6 angka):', state.pin);
-  if (next && next.trim().length >= 3) {
-    state.pin = next.trim();
-    document.getElementById('display-pin').textContent = state.pin;
-    saveState();
-    alert('PIN diperbarui! Jangan lupa klik "☁️ Simpan ke Link" agar PIN baru tersimpan.');
   }
 }
 
 function applyModeUI() {
   const topbar = document.getElementById('editor-topbar');
   const showBtn = document.getElementById('show-ui-btn');
-  const unlockBtn = document.getElementById('unlock-btn');
+  const cornerActions = document.getElementById('viewer-corner-actions');
+  const previewBtn = document.getElementById('btn-preview-viewer');
   const zoomCtrl = document.getElementById('zoom-controls');
 
   if (state.viewerMode) {
     document.body.classList.add('viewer-mode');
     topbar.classList.add('hidden');
     showBtn.classList.add('hidden');
-    unlockBtn.classList.remove('hidden');
+    cornerActions.classList.remove('hidden');
+    cornerActions.classList.add('flex');
     zoomCtrl.className = 'fixed bottom-3 left-3 z-40 flex items-center gap-1 bg-black/25 backdrop-blur-md text-white/85 px-2 py-1 rounded-full text-xs transition-opacity duration-150';
     deselectAll();
   } else {
     document.body.classList.remove('viewer-mode');
     topbar.classList.remove('hidden');
     showBtn.classList.add('hidden');
-    unlockBtn.classList.add('hidden');
+    cornerActions.classList.add('hidden');
+    cornerActions.classList.remove('flex');
+    previewBtn.classList.toggle('hidden', !currentBoardId);
     zoomCtrl.className = 'fixed top-24 md:top-auto md:bottom-3 left-2.5 z-40 flex items-center gap-1 bg-white/85 backdrop-blur-md text-zinc-800 px-2 py-1 rounded-full shadow-md border border-black/10 text-xs transition-opacity duration-150';
   }
 }
 
 // ==========================================
-// UPLOAD FOTO / VIDEO, CATATAN & AKSESORIS
+// UPLOAD FOTO (AUTO KOMPRES) & VIDEO
 // ==========================================
 function getSpawnPosition(itemWidth) {
   const centerX = (window.innerWidth / 2 - camera.panX) / camera.scale - itemWidth / 2;
@@ -460,13 +481,49 @@ function getSpawnPosition(itemWidth) {
   };
 }
 
+function compressImageFile(file) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1100;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        const isPng = file.type === 'image/png';
+        resolve(isPng ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function readFileAsDataURL(file) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.readAsDataURL(file);
+  });
+}
+
 document.getElementById('media-upload').addEventListener('change', async (e) => {
   const files = Array.from(e.target.files || []);
   let lastId = null;
 
   for (const file of files) {
     const isVideo = file.type.startsWith('video/');
-    const dataUrl = await readFileAsDataURL(file);
+    if (isVideo && file.size > 8 * 1024 * 1024) {
+      alert('Ukuran video maksimal 8MB agar cepat disimpan ke link.');
+      continue;
+    }
+
+    const dataUrl = isVideo ? await readFileAsDataURL(file) : await compressImageFile(file);
     const isPng = file.type === 'image/png';
     const defaultW = Math.min(isVideo ? 220 : 190, Math.round(window.innerWidth * 0.55));
     const pos = getSpawnPosition(defaultW);
@@ -500,16 +557,8 @@ document.getElementById('media-upload').addEventListener('change', async (e) => 
   e.target.value = '';
   renderAllItems();
   if (lastId) selectItem(lastId);
-  saveState();
+  saveDraft();
 });
-
-function readFileAsDataURL(file) {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.readAsDataURL(file);
-  });
-}
 
 function addNoteItem() {
   const id = 'note-' + Date.now();
@@ -531,7 +580,7 @@ function addNoteItem() {
   });
   renderAllItems();
   selectItem(id);
-  saveState();
+  saveDraft();
 }
 
 function renderAccessoryGrid() {
@@ -576,7 +625,7 @@ function addAccessory(accId) {
   closeAccessoryModal();
   renderAllItems();
   selectItem(id);
-  saveState();
+  saveDraft();
 }
 
 // ==========================================
@@ -745,7 +794,7 @@ function applyCropImage() {
   closeCropModal();
   renderAllItems();
   syncInspector();
-  saveState();
+  saveDraft();
 }
 
 // ==========================================
@@ -841,7 +890,7 @@ function removeSelectedBackground() {
     btn.disabled = false;
     renderAllItems();
     syncInspector();
-    saveState();
+    saveDraft();
   };
   img.src = item.src;
 }
@@ -1005,7 +1054,7 @@ function attachDragHandler(el, item) {
     document.body.classList.remove('is-dragging');
     if (hasMoved) {
       syncInspector();
-      saveState();
+      saveDraft();
     }
   };
 
@@ -1108,7 +1157,6 @@ function syncInspector() {
   document.getElementById('val-tx').textContent = item.tiltX + '°';
   document.getElementById('rng-ty').value = item.tiltY;
   document.getElementById('val-ty').textContent = item.tiltY + '°';
-  document.getElementById('display-pin').textContent = state.pin;
 }
 
 function editSelectedText() {
@@ -1119,14 +1167,14 @@ function editSelectedText() {
     if (next !== null) {
       item.text = next;
       renderAllItems();
-      saveState();
+      saveDraft();
     }
   } else if (item.frame === 'polaroid' || item.frame === 'dark-polaroid') {
     const next = prompt('Ubah tulisan bawah Polaroid:', item.caption || '');
     if (next !== null) {
       item.caption = next;
       renderAllItems();
-      saveState();
+      saveDraft();
     }
   }
 }
@@ -1137,7 +1185,7 @@ function updateSelected(key, value) {
   item[key] = value;
   renderAllItems();
   syncInspector();
-  saveState();
+  saveDraft();
 }
 
 function changeLayer(delta) {
@@ -1145,14 +1193,14 @@ function changeLayer(delta) {
   if (!item) return;
   item.zIndex = Math.max(1, (item.zIndex || 1) + delta);
   renderAllItems();
-  saveState();
+  saveDraft();
 }
 
 function deleteSelected() {
   state.items = state.items.filter(i => i.id !== selectedId);
   deselectAll();
   renderAllItems();
-  saveState();
+  saveDraft();
 }
 
 // ==========================================

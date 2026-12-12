@@ -24,6 +24,13 @@
     </defs>
   </svg>
 
+  <!-- Indikator Loading Saat Membuka Link -->
+  <div id="loading-overlay" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs items-center justify-center">
+    <div class="bg-white text-zinc-800 px-5 py-3 rounded-2xl shadow-xl font-semibold text-xs">
+      ⏳ Memuat halaman...
+    </div>
+  </div>
+
   <!-- Tombol Munculkan Menu Kembali -->
   <button id="show-ui-btn" onclick="toggleHideEditorUI(false)" class="hidden fixed top-2.5 right-2.5 z-50 px-3 py-1.5 rounded-full bg-zinc-900/85 text-white text-xs font-semibold shadow-lg backdrop-blur-md">
     👁️ Tampilkan Menu
@@ -42,8 +49,8 @@
         <button id="global-motion-btn" onclick="toggleGlobalMotion()" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-indigo-50 text-indigo-700">
           🌀 <span>3D: On</span>
         </button>
-        <button onclick="openSyncModal()" title="Pengaturan Auto-Save GitHub" class="px-2 py-1 rounded-xl text-[11px] font-semibold bg-zinc-100 text-zinc-700">
-          ⚙️
+        <button onclick="resetBoardToBlank()" title="Bersihkan Kanvas" class="px-2 py-1 rounded-xl text-[11px] font-semibold bg-zinc-100 text-zinc-700">
+          🧹
         </button>
         <button onclick="toggleHideEditorUI(true)" title="Sembunyikan menu sementara" class="px-2 py-1 rounded-xl text-[11px] font-semibold bg-zinc-100 text-zinc-700">
           🙈
@@ -65,12 +72,12 @@
         + Stiker
       </button>
 
-      <button onclick="enterBububMode()" class="px-2.5 py-1.5 rounded-xl font-semibold bg-zinc-800 text-white shrink-0">
-        👁️ Mode Bubub
+      <button id="btn-preview-viewer" onclick="enterBububMode()" class="hidden px-2.5 py-1.5 rounded-xl font-semibold bg-zinc-800 text-white shrink-0">
+        👁️ Mode Bersih
       </button>
 
-      <button id="btn-cloud-save" onclick="saveDirectToGitHub()" class="px-3 py-1.5 rounded-xl font-bold bg-emerald-600 text-white shrink-0 shadow-xs">
-        ☁️ Simpan ke Link
+      <button id="btn-cloud-save" onclick="openSaveModal()" class="px-3 py-1.5 rounded-xl font-bold bg-emerald-600 text-white shrink-0 shadow-xs">
+        ☁️ Simpan & Buat Link
       </button>
     </div>
   </header>
@@ -226,41 +233,46 @@
           </div>
         </div>
       </div>
-
-      <div class="border-t pt-2 flex items-center justify-between text-[11px] text-zinc-500">
-        <span>PIN Editor: <strong id="display-pin">1234</strong></span>
-        <button onclick="changePin()" class="underline text-zinc-700 font-semibold">Ubah PIN</button>
-      </div>
     </div>
   </aside>
 
-  <!-- Modal Pengaturan Auto-Save GitHub -->
-  <div id="sync-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs items-center justify-center p-4">
+  <!-- Modal Simpan & Buat PIN untuk Link Unik -->
+  <div id="save-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs items-center justify-center p-4">
     <div class="bg-white text-zinc-800 rounded-2xl p-5 max-w-sm w-full shadow-2xl space-y-3 text-xs">
       <div class="flex justify-between items-center border-b pb-2">
-        <h3 class="font-bold text-sm">☁️ Koneksi Auto-Update GitHub</h3>
-        <button onclick="closeSyncModal()" class="text-zinc-400 hover:text-zinc-800 text-lg">✕</button>
+        <h3 class="font-bold text-sm" id="save-modal-title">☁️ Simpan & Buat Link Unik</h3>
+        <button onclick="closeSaveModal()" class="text-zinc-400 hover:text-zinc-800 text-lg">✕</button>
+      </div>
+      <p class="text-[11px] text-zinc-600 leading-relaxed" id="save-modal-desc">
+        Buat PIN rahasia (3–6 angka/huruf) agar hanya kamu yang bisa mengedit ulang halaman ini di kemudian hari.
+      </p>
+      <div>
+        <label class="font-semibold block mb-1">PIN Rahasia Halaman Ini</label>
+        <input type="text" id="board-pin-input" maxlength="10" placeholder="contoh: 1234" class="w-full p-2.5 rounded-xl border bg-zinc-50 font-bold text-center text-base tracking-widest" />
+      </div>
+      <button id="btn-confirm-save" onclick="submitSaveBoard()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">
+        Simpan & Dapatkan Link
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal Hasil Link Siap Kirim -->
+  <div id="share-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs items-center justify-center p-4">
+    <div class="bg-white text-zinc-800 rounded-2xl p-5 max-w-sm w-full shadow-2xl space-y-3.5 text-xs">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="font-bold text-sm">🎉 Link Kamu Sudah Jadi!</h3>
+        <button onclick="closeShareModal()" class="text-zinc-400 hover:text-zinc-800 text-lg">✕</button>
       </div>
       <p class="text-[11px] text-zinc-600 leading-relaxed">
-        Isi sekali saja agar setiap klik <b>Simpan ke Link</b> langsung memperbarui halaman web tanpa upload ulang file. Token hanya tersimpan di browser perangkat ini.
+        Kirim link unik di bawah ini ke orang spesialmu. Saat dibuka dari HP-nya, tombol editor otomatis hilang.
       </p>
-      <div class="space-y-2">
-        <div>
-          <label class="font-semibold block mb-1">Username GitHub</label>
-          <input type="text" id="gh-owner" placeholder="contoh: usernamekamu" class="w-full p-2 rounded-xl border bg-zinc-50" />
-        </div>
-        <div>
-          <label class="font-semibold block mb-1">Nama Repository</label>
-          <input type="text" id="gh-repo" placeholder="contoh: adadeh" class="w-full p-2 rounded-xl border bg-zinc-50" />
-        </div>
-        <div>
-          <label class="font-semibold block mb-1">GitHub Personal Access Token</label>
-          <input type="password" id="gh-token" placeholder="github_pat_... atau ghp_..." class="w-full p-2 rounded-xl border bg-zinc-50" />
-        </div>
-      </div>
-      <div class="flex gap-2 pt-1">
-        <button onclick="saveGitHubConfig()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white font-bold">
-          Simpan & Kirim ke Link
+      <input type="text" id="generated-link-input" readonly class="w-full p-2.5 rounded-xl border bg-zinc-100 text-[11px] font-mono select-all" />
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btn-copy-share" onclick="copyGeneratedLink()" class="py-2.5 px-3 rounded-xl bg-pink-600 text-white font-bold">
+          📋 Salin Link
+        </button>
+        <button onclick="closeShareModal(); enterBububMode();" class="py-2.5 px-3 rounded-xl bg-zinc-800 text-white font-bold">
+          👁️ Lihat Mode Bersih
         </button>
       </div>
     </div>
@@ -320,10 +332,15 @@
     </div>
   </div>
 
-  <!-- Tombol Gembok Rahasia di Pojok Kanan Bawah -->
-  <button id="unlock-btn" onclick="promptUnlockEditor()" title="Editor Login" class="hidden fixed bottom-3 right-3 z-50 w-9 h-9 rounded-full bg-black/20 hover:bg-black/45 text-white/80 flex items-center justify-center text-xs backdrop-blur-xs transition">
-    🔒
-  </button>
+  <!-- Tombol Buat Punya Sendiri & Gembok Rahasia di Pojok Kanan Bawah -->
+  <div id="viewer-corner-actions" class="hidden fixed bottom-3 right-3 z-50 items-center gap-1.5">
+    <a id="btn-create-own" href="./" class="px-3 py-1.5 rounded-full bg-black/30 hover:bg-black/50 text-white/90 text-[11px] font-semibold backdrop-blur-xs transition">
+      ✨ Buat Punya Kamu
+    </a>
+    <button id="unlock-btn" onclick="promptUnlockEditor()" title="Edit Halaman Ini" class="w-9 h-9 rounded-full bg-black/25 hover:bg-black/45 text-white/85 flex items-center justify-center text-xs backdrop-blur-xs transition">
+      🔒
+    </button>
+  </div>
 
   <script src="assets.js"></script>
   <script src="app.js"></script>
